@@ -3,103 +3,11 @@ from google.genai.errors import ClientError
 
 from utils.pdf import load_pdf
 from utils.timer import timed_step
+from utils.formatter import format_resume
+
 from orchestrator import run_pipeline
 from agents.project_recommendation import project_recommendation_agent
 from agents.resume_rewrite import rewrite_agent
-
-def format_resume(resume):
-    output = []
-
-    header = resume["header"]
-
-    output.append(header["name"])
-
-    if header.get("headline"):
-        output.append(header["headline"])
-
-    contact = " | ".join(filter(None, [
-        header.get("location"),
-        header.get("phone"),
-        header.get("email")
-    ]))
-
-    output.append(contact)
-
-    if header.get("links"):
-        output.append(
-            " | ".join(
-                f"{l['label']}: {l['url']}"
-                for l in header["links"]
-            )
-        )
-
-    output.append("")
-    output.append(resume["professional_summary"])
-    output.append("")
-
-    for section in resume["sections"]:
-
-        output.append(section["title"])
-        output.append("-" * len(section["title"]))
-
-        match section["section_type"]:
-
-            case "paragraphs":
-                output.extend(section["content"])
-
-            case "bullets":
-                for bullet in section["content"]:
-                    output.append(f"• {bullet}")
-
-            case "education":
-                for edu in section["content"]:
-                    output.append(edu["institution"])
-                    output.append(edu["degree"])
-
-                    if edu.get("duration"):
-                        output.append(edu["duration"])
-
-                    for detail in edu.get("details", []):
-                        output.append(f"• {detail}")
-
-                    output.append("")
-
-            case "experience":
-                for exp in section["content"]:
-                    output.append(
-                        f"{exp['role']} | {exp['company']}"
-                    )
-
-                    if exp.get("duration"):
-                        output.append(exp["duration"])
-
-                    for bullet in exp["bullets"]:
-                        output.append(f"• {bullet}")
-
-                    output.append("")
-
-            case "projects":
-                for project in section["content"]:
-                    output.append(project["name"])
-
-                    if project.get("tech_stack"):
-                        output.append("Tech: " + ", ".join(project["tech_stack"]))
-
-                    for bullet in project["bullets"]:
-                        output.append(f"• {bullet}")
-
-                    output.append("")
-
-            case "skills":
-                for group in section["content"]:
-                    output.append(
-                        f"{group['category']}: "
-                        + ", ".join(group["items"])
-                    )
-
-        output.append("")
-
-    return "\n".join(output)
 
 # ----- Sreamlit app -----
 
@@ -149,7 +57,12 @@ if uploaded_file and submit_button:
         status.update(label=message, state=state)
 
     # Load text from File
-    text, num_pages = timed_step("Load PDF", load_pdf, uploaded_file)
+    try:
+        text, num_pages = timed_step("Load PDF", load_pdf, uploaded_file)
+    except Exception:
+        st.error("Unable to read the uploaded PDF.")
+        st.stop()
+
     if not text.strip():
         st.error("No text could be extracted from this PDF.")
         st.stop()
@@ -164,7 +77,14 @@ if uploaded_file and submit_button:
 
     # Call orchestrator
     st.session_state.pop("context", None)
-    st.session_state.context = timed_step("Complete Pipeline", run_pipeline,text, file_metadata, progress=update_progress)
+    try:
+        st.session_state.context = timed_step("Complete Pipeline", run_pipeline,text, file_metadata, progress=update_progress)
+    except ClientError as e:
+        st.error(str(e))
+        st.stop()
+    except Exception:
+        st.error("Something went wrong while analyzing the resume.")
+        st.stop()
 
     update_progress("Analysis Complete!", "complete")
 
@@ -220,17 +140,17 @@ if "context" in st.session_state:
         # ---- Resume Analysis -----
         with st.expander("Overview",expanded=True):
             st.subheader("Summary")
-            st.write(context["analysis"]["summary"])
+            st.write(context["analysis"].get("summary", ""))
 
             col1, col2 = st.columns(2)
             with col1:
                 st.success("Strengths")
-                for s in context["analysis"]["strengths"]:
+                for s in context["analysis"].get("strengths", []):
                     st.write(f"✓ {s}")
 
             with col2:
                 st.warning("Weaknesses")
-                for w in context["analysis"]["weaknesses"]:
+                for w in context["analysis"].get("weaknesses", []):
                     st.write(f"⚠ {w}")
 
             if context["analysis"].get("missing_sections"):
@@ -248,57 +168,57 @@ if "context" in st.session_state:
             col1, col2 = st.columns(2)
             with col1:
                 st.success("Current Skills")
-                for s in context["parsed"]["identified_skills"]:
+                for s in context["parsed"].get("identified_skills", []):
                     st.write(f"• {s}")
 
             with col2:
                 st.warning("Resume Skill Gaps") 
                 st.caption("Add to Resume +")
-                for w in context["skills"]["resume_skill_gaps"]:
+                for w in context["skills"].get("resume_skill_gaps", []):
                     st.write(f"• {w}")
 
             st.subheader("Suggested Learning")
             st.caption("How to upskill ⬆")
 
-            recommendations = context["skills"]["recommended_skills"]
+            recommendations = recommendations = context["skills"].get("recommended_skills", [])
             for i in range(0, len(recommendations), 2):
                 col1, col2 = st.columns(2)
 
                 with col1.container(border=True, height=220):
                     suggestion = recommendations[i]
-                    st.markdown(f"### {suggestion['skill']}")
+                    st.markdown(f"### {suggestion.get("skill", "")}")
                     st.caption(
-                        f"{suggestion['category']} • {suggestion['priority']} Priority"
+                        f"{suggestion.get('category', "")} • {suggestion.get('priority', "")} Priority"
                     )
-                    st.write(suggestion["reason"])
+                    st.write(suggestion.get("reason", ""))
 
                 if i + 1 < len(recommendations):
                     with col2.container(border=True, height=220):
                         suggestion = recommendations[i + 1]
-                        st.markdown(f"### {suggestion['skill']}")
+                        st.markdown(f"### {suggestion.get("skill", "")}")
                         st.caption(
-                            f"{suggestion['category']} • {suggestion['priority']} Priority"
+                            f"{suggestion.get('category', "")} • {suggestion.get('priority', "")} Priority"
                         )
-                        st.write(suggestion["reason"])
+                        st.write(suggestion.get("reason", ""))
 
         # ---- ATS Score + Analysis (RAG Agent) ----
         with st.expander("ATS Analysis",expanded=True):
             st.metric("Score:", f"{context['ats']['ats_score']} / 10")
-            st.write(context["ats"]["analysis"])
+            st.write(context["ats"].get("analysis", ""))
 
             st.subheader("Issues: ")
-            for i in context["ats"]["issues"]:
+            for i in context["ats"].get("issues", []):
                 st.write(f"• {i}")
 
             st.subheader("Improvements: ")
-            for i in context["ats"]["improvements"]:
+            for i in context["ats"].get("improvements", []):
                 st.write(f"• {i}")
 
             with st.expander("Retrieved ATS Knowledge"):
-                for doc in context["ats"]["retrieved_context"]:
-                    st.markdown(f"**{doc['source']}**")
-                    st.caption(doc["section"])
-                    st.write(doc["content"])
+                for doc in context["ats"].get("retrieved_context", []):
+                    st.markdown(f"**{doc.get('source', "")}**")
+                    st.caption(doc.get("section", ""))
+                    st.write(doc.get("content", ""))
 
     # ---- Suggest Projects (Agent + Function Calling: Google Search)
     if project_button:
@@ -309,6 +229,10 @@ if "context" in st.session_state:
                 except ClientError as e:
                     context["projects"] = {
                         "error": str(e)
+                    }
+                except Exception:
+                    context["projects"] = {
+                        "error": "Project recommendation failed."
                     }
 
             st.session_state.context = context
@@ -321,28 +245,31 @@ if "context" in st.session_state:
                 st.warning(projects["error"])
             else:
                 for p in projects:
-                    with st.container(border=True):
-                        st.subheader(p["title"])
-                        col1, col2, col3 = st.columns(3)
-                        with col1:
-                            st.metric(label="Difficulty", value=p["difficulty"], border=True)
-                        with col2:
-                            st.metric(label="Time", value=p["time_estimate"], border=True)
-                        with col3:
-                            st.metric(label="Portfolio Impact", value=f"{p['portfolio_impact']} / 10", border=True)
+                    try:
+                        with st.container(border=True):
+                            st.subheader(p.get("title", ""))
+                            col1, col2, col3 = st.columns(3)
+                            with col1:
+                                st.metric(label="Difficulty", value=p.get("difficulty", ""), border=True)
+                            with col2:
+                                st.metric(label="Time", value=p.get("time_estimate", ""), border=True)
+                            with col3:
+                                st.metric(label="Portfolio Impact", value=f"{p.get('portfolio_impact', 0)} / 10", border=True)
 
-                        st.write(p["overview"])
+                            st.write(p.get("overview", ""))
 
-                        st.caption("Why this project?")
-                        st.write(p["why_now"])
+                            st.caption("Why this project?")
+                            st.write(p.get("why_now", ""))
 
-                        st.caption("Skills")
-                        for skill in p["skills"]:
-                            st.write(f"• {skill}")
+                            st.caption("Skills")
+                            for skill in p.get("skills", []):
+                                st.write(f"• {skill}")
 
-                        with st.expander("Resources", expanded=True):
-                            for resource in p["resources"]:
-                                st.markdown(f"- [{resource['title']}]({resource['url']})")
+                            with st.expander("Resources", expanded=True):
+                                for resource in p.get("resources", []):
+                                    st.markdown(f"- [{resource.get('title', "")}]({resource.get('url', "")})")
+                    except Exception:
+                        st.warning("Couldn't display one recommendation.")
 
     # ---- Resume rewrite Agent ----
     if rewrite_button:
@@ -354,41 +281,57 @@ if "context" in st.session_state:
                     context["rewrite"] = {
                         "error": str(e)
                     }
+                except Exception:
+                    context["rewrite"] = {
+                        "error": "Resume rewrite failed."
+                    }
 
             st.session_state.context = context
 
     if st.session_state.context.get("rewrite"):
         resume_info = st.session_state.context["rewrite"]
-        resume = resume_info["rewritten_resume"]
+        if isinstance(resume_info, dict) and "error" in resume_info:
+            st.warning(resume_info["error"])
+        else:
+            resume = resume_info.get("rewritten_resume")
+            if not resume:
+                st.error("Resume rewrite could not be generated.")
+                st.stop()
 
         with st.expander(expanded=True, label="📝 Resume Rewrite"):
             st.header("Rewritten Resume")
 
-            overview = resume_info["overview"]
+            overview = resume_info.get("overview", {})
 
             with st.container(border=True):
                 st.info(
-                    f"**{overview['resume_quality']}**\n\n"
-                    f"{overview['summary']}"
+                    f"**Resume Quality: {overview.get('resume_quality', "")}**\n\n"
+                    f"{overview.get('summary', "")}"
                 )
 
-                if overview["major_changes"]:
+                if overview.get("major_changes"):
                     st.subheader("Major Improvements")
                     for change in overview["major_changes"]:
                         st.markdown(f"- {change}")
 
-            formatted = format_resume(resume)
-            st.download_button(
-                "📥 Download Rewritten Resume",
-                formatted,
-                "rewritten_resume.txt",
-                mime="text/plain",
-                use_container_width=True
-            )
+            try:
+                formatted = format_resume(resume)
+            except Exception as e:
+                st.warning("Couldn't generate downloadable resume.")
+                formatted = None
 
-            header = resume["header"]
+            if formatted:
+                st.download_button(
+                    "📥 Download Rewritten Resume",
+                    formatted,
+                    "rewritten_resume.txt",
+                    mime="text/plain",
+                    use_container_width=True
+                )
 
-            st.markdown(f"# {header['name']}")
+            header = resume.get("header", {})
+
+            st.markdown(f"# {header.get('name', "")}")
 
             if header.get("headline"):
                 st.caption(header["headline"])
@@ -398,95 +341,117 @@ if "context" in st.session_state:
                     filter(
                         None,
                         [
-                            header["location"],
-                            header["phone"],
-                            header["email"]
+                            header.get("location", ""),
+                            header.get("phone", ""),
+                            header.get("email", "")
                         ]
                     )
                 )
             )
 
-            if header["links"]:
+            if header.get("links"):
                 cols = st.columns(len(header["links"]))
 
                 for col, link in zip(cols, header["links"]):
                     col.link_button(link["label"], link["url"])
 
-            st.write(resume["professional_summary"])
+            st.write(resume.get("professional_summary", ""))
 
-            for section in resume["sections"]:
-                st.markdown(f"## {section['title']}")
+            for section in resume.get("sections", []):
+                st.markdown(f"## {section.get('title', "")}")
 
                 match section["section_type"]:
 
                     case "paragraphs":
-                        for paragraph in section["content"]:
-                            st.write(paragraph)
+                        try:
+                            for paragraph in section.get("content", ""):
+                                st.write(paragraph)
+                        except Exception as e:
+                            st.warning(f"Couldn't render section '{section.get('title', 'Unknown')}'.")
 
                     case "bullets":
-                        for bullet in section["content"]:
-                            st.markdown(f"- {bullet}")
+                        try:
+                            for bullet in section.get("content", ""):
+                                st.markdown(f"- {bullet}")
+                        except Exception as e:
+                            st.warning(f"Couldn't render section '{section.get('title', 'Unknown')}'.")
 
                     case "education":
-                        for edu in section["content"]:
-                            st.markdown(f"**{edu['institution']}**")
-                            st.write(edu["degree"])
+                        try:
+                            for edu in section.get("content", ""):
+                                st.markdown(f"**{edu.get('institution', "")}**")
+                                st.write(edu.get("degree", ""))
 
-                            if edu.get("duration"):
-                                st.caption(edu["duration"])
+                                if edu.get("duration"):
+                                    st.caption(edu.get("duration", ""))
 
-                            for detail in edu.get("details", []):
-                                st.markdown(f"- {detail}")
+                                for detail in edu.get("details", []):
+                                    st.markdown(f"- {detail}")
+                        except Exception as e:
+                            st.warning(f"Couldn't render section '{section.get('title', 'Unknown')}'.")
 
                     case "experience":
-                        for exp in section["content"]:
-                            col1, col2 = st.columns([4,1])
+                        try:
+                            for exp in section.get("content", ""):
+                                col1, col2 = st.columns([4,1])
 
-                            with col1:
-                                st.markdown(f"**{exp['role']}**")
-                                st.write(exp["company"])
+                                with col1:
+                                    st.markdown(f"**{exp.get('role', "")}**")
+                                    st.write(exp.get("company", ""))
 
-                            with col2:
-                                if exp.get("duration"):
-                                    st.caption(exp["duration"])
+                                with col2:
+                                    if exp.get("duration"):
+                                        st.caption(exp["duration"])
 
-                            for bullet in exp["bullets"]:
-                                st.markdown(f"- {bullet}")
+                                for bullet in exp.get("bullets", []):
+                                    st.markdown(f"- {bullet}")
+                        except Exception as e:
+                            st.warning(f"Couldn't render section '{section.get('title', 'Unknown')}'.")
 
                     case "projects":
-                        for project in section["content"]:
-                            st.markdown(f"**{project['name']}**")
+                        try:
+                            for project in section.get("content", ""):
+                                st.markdown(f"**{project.get('name', "")}**")
 
-                            if project.get("tech_stack"):
-                                st.caption(" • ".join(project["tech_stack"]))
+                                if project.get("tech_stack"):
+                                    st.caption(" • ".join(project["tech_stack"]))
 
-                            for bullet in project["bullets"]:
-                                st.markdown(f"- {bullet}")
+                                for bullet in project.get("bullets", []):
+                                    st.markdown(f"- {bullet}")
+                        except Exception as e:
+                            st.warning(f"Couldn't render section '{section.get('title', 'Unknown')}'.")
 
                     case "skills":
-                        for group in section["content"]:
-                            skills = " • ".join(group["items"])
-                            st.markdown(f"**{group['category']}:** {skills}")
+                        try:
+                            for group in section.get("content", ""):
+                                skills = " • ".join(group.get("items", []))
+                                st.markdown(f"**{group.get('category', "")}:** {skills}")
+                        except Exception as e:
+                            st.warning(f"Couldn't render section '{section.get('title', 'Unknown')}'.")
         
-            col1, col2 = st.columns(2)
-            with col1:
-                with st.expander(label="Additional Tips",expanded=True):
-                    for tip in resume_info["additional_tips"]:
+            
+            with st.expander(label="Additional Tips",expanded=True):
+                try:
+                    for tip in resume_info.get("additional_tips", []):
                         st.markdown(
-                            f"**{tip['priority']} Priority** — {tip['tip']}"
+                            f"**{tip.get('priority', "")} Priority** — {tip.get('tip', "")}"
                         )
+                except Exception:
+                    st.warning("Couldn't display additional tips.")
 
-            with col2:
-                with st.expander(label="Changes",expanded=True):
-                    for change in resume_info["changes"]:
+            with st.expander(label="Changes",expanded=True):
+                try:
+                    for change in resume_info.get("changes", []):
                         with st.container(border=True):
 
                             st.markdown(
-                                f"### {change['section']} ({change['severity']})"
+                                f"### {change.get('section', "")} ({change.get('severity', "")})"
                             )
-                            st.error(change["original"], icon="❌")
-                            st.success(change["improved"], icon="✅")
-                            st.caption(change["reason"])
+                            st.error(change.get("original", ""), icon="❌")
+                            st.success(change.get("improved", ""), icon="✅")
+                            st.caption(change.get("reason", ""))
+                except Exception:
+                    st.warning("Couldn't display change log.")
 
     # ---- Search Job section (More fields asking about needs + Agent + Function Calling: Google Search+Adzuna+RemoteOk)-----
 

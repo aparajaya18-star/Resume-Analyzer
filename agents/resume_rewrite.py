@@ -145,6 +145,17 @@ content = [
     }
 ]
 
+resume_quality must be a short label containing 1–3 words.
+
+Valid examples:
+- Excellent
+- Strong
+- Good
+- Needs Improvement
+- ATS Optimized
+
+Do NOT write complete sentences.
+
 Return ONLY valid JSON.
 """
 RESPONSE_SCHEMA = {

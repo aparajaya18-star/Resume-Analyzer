@@ -6,9 +6,9 @@ The application analyzes a resume PDF, evaluates its strengths and weaknesses, i
 
 ## Live Demo
 
-🌐 **Streamlit App:** https://resume-reviewer-18.streamlit.app/
+🌐 **Streamlit App:** <https://resume-reviewer-18.streamlit.app/>
 
-🎥 Demo Video: https://drive.google.com/drive/folders/1PEv2iaHpKeMmf3-gfLnoxBcoDRYGt8AR?usp=drive_link
+🎥 Demo Video: <https://drive.google.com/drive/folders/1PEv2iaHpKeMmf3-gfLnoxBcoDRYGt8AR?usp=drive_link>
 
 ## Screenshots
 
