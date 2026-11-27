@@ -12,26 +12,75 @@ from agents.resume_rewrite import rewrite_agent
 # ----- Sreamlit app -----
 
 # Configure Streamlit app
-st.set_page_config(
-    page_title="Resume Reviewer",
-    layout="wide"
-)
-st.markdown(
-    "<div style='height:20px'></div>",
-    unsafe_allow_html=True
-)
+st.set_page_config(page_title="Resume Reviewer", page_icon=":material/description:", layout="wide")
+
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Grotesk:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap');
+:root{--ink:#111;--cream:#F4F1EA;--lime:#C3F04F;--pink:#FF7F9F;--purple:#7B4DFF;}
+footer,[data-testid="stDecoration"]{display:none;}
+.stApp{background-color:var(--cream);background-size:32px 32px;
+  background-image:linear-gradient(#0000000f 1px,transparent 1px),linear-gradient(90deg,#0000000f 1px,transparent 1px);}
+html,body,.stApp,p,li,label,input,textarea,button{font-family:'Space Grotesk',sans-serif;}
+h1,h2,h3,h4{font-family:'Archivo Black',sans-serif!important;color:var(--ink);letter-spacing:-.01em;}
+[data-testid="stCaptionContainer"] p,[data-testid="stMetricLabel"] p{font-family:'Space Mono',monospace!important;}
+
+/* cards, expanders, metrics, alerts */
+div[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stMetric"],[data-testid="stAlert"]{
+  border:2px solid var(--ink)!important;border-radius:6px!important;box-shadow:4px 4px 0 var(--ink);}
+div[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stMetric"]{background:#fff;}
+[data-testid="stExpander"]{border:2px solid var(--ink)!important;border-radius:6px!important;background:#fff;
+  box-shadow:4px 4px 0 var(--ink);overflow:hidden;}
+[data-testid="stExpander"] summary{background:var(--lime);font-weight:700;border-bottom:2px solid var(--ink);}
+[data-testid="stExpander"] [data-testid="stExpander"] summary{background:var(--pink);}
+[data-testid="stFileUploaderDropzone"]{border:2px dashed var(--ink);background:var(--cream);border-radius:6px;}
+
+/* buttons */
+.stButton button,.stDownloadButton button,.stLinkButton a{background:var(--lime);color:var(--ink);
+  border:2px solid var(--ink);border-radius:6px;box-shadow:3px 3px 0 var(--ink);font-weight:700;
+  transition:transform .08s,box-shadow .08s;}
+.stButton button:hover,.stDownloadButton button:hover,.stLinkButton a:hover{background:var(--lime);color:var(--ink);
+  border-color:var(--ink);transform:translate(-2px,-2px);box-shadow:5px 5px 0 var(--ink);}
+.stButton button:active,.stDownloadButton button:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--ink);}
+.stButton button[kind="primary"]{background:var(--purple);}
+.stButton button[kind="primary"] p{color:#fff;}
+
+/* "Additional Tools" toolbox */
+.st-key-toolbox,div[data-testid="stVerticalBlockBorderWrapper"]:has(.st-key-toolbox){background:var(--purple)!important;}
+.st-key-toolbox h3{color:#fff!important;}
+
+/* hero */
+.hero{position:relative;text-align:center;padding:.5rem 0 1rem;}
+.hero .tag{display:inline-block;background:var(--purple);color:#fff;font:700 .75rem 'Space Mono',monospace;
+  letter-spacing:.08em;padding:.25rem .7rem;}
+.hero h1{font-size:clamp(2.2rem,5vw,3.6rem);margin:.5rem 0;padding:0;}
+.hero .hl{display:inline-block;background:var(--lime);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);
+  padding:0 .3em;transform:rotate(-1.5deg);}
+.hero p{margin:.2rem 0 .8rem;}
+.hero .chip{display:inline-block;background:#fff;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);
+  font:700 .75rem 'Space Mono',monospace;padding:.15rem .6rem;margin:0 .25rem .4rem;}
+.burst{position:absolute;top:0;right:6%;width:64px;height:64px;filter:drop-shadow(3px 3px 0 var(--ink));
+  animation:spin 14s linear infinite;}
+.burst::before{content:"";display:block;height:100%;background:var(--pink);
+  clip-path:polygon(50% 0,64.5% 14.9%,85.4% 14.6%,85.1% 35.5%,100% 50%,85.1% 64.5%,85.4% 85.4%,64.5% 85.1%,50% 100%,35.5% 85.1%,14.6% 85.4%,14.9% 64.5%,0 50%,14.9% 35.5%,14.6% 14.6%,35.5% 14.9%);}
+@keyframes spin{to{transform:rotate(360deg);}}
+@media(max-width:700px){.burst{display:none;}}
+</style>
+""", unsafe_allow_html=True)
 
 left, center, right = st.columns([1,16,1])
 
 with center:
-    st.markdown("<h1 style='text-align: center;'>Resume Reviewer</h1>", unsafe_allow_html=True)
-    st.markdown(
-        "<div style='height:3px'></div>",
-        unsafe_allow_html=True
-    )
+    st.markdown("""
+<div class="hero"><span class="burst"></span>
+<span class="tag">AI-POWERED REVIEW</span>
+<h1>Resume <span class="hl">Reviewer</span></h1>
+<p>Upload a PDF and get an ATS score, skill gaps, project ideas and a full rewrite.</p>
+<span class="chip">ATS score</span><span class="chip">Skill gaps</span><span class="chip">Project ideas</span><span class="chip">Rewrite</span>
+</div>""", unsafe_allow_html=True)
     with st.container(border=True):
 
-        st.subheader("📄 Upload Resume")
+        st.subheader(":material/upload_file: Upload Resume")
         st.caption(
             "Upload a PDF resume to receive AI-powered feedback."
         )
@@ -44,8 +93,8 @@ with center:
             label_visibility="collapsed"
         )
 
-        submit_button = st.button(
-            "Analyze Resume",
+        submit_button = st.button(":material/document_scanner: Analyze Resume", 
+            type="primary",
             use_container_width=True
         )
 
@@ -60,10 +109,12 @@ if uploaded_file and submit_button:
     try:
         text, num_pages = timed_step("Load PDF", load_pdf, uploaded_file)
     except Exception:
+        update_progress("Analysis failed", "error")
         st.error("Unable to read the uploaded PDF.")
         st.stop()
 
     if not text.strip():
+        update_progress("Analysis failed", "error")
         st.error("No text could be extracted from this PDF.")
         st.stop()
 
@@ -80,9 +131,11 @@ if uploaded_file and submit_button:
     try:
         st.session_state.context = timed_step("Complete Pipeline", run_pipeline,text, file_metadata, progress=update_progress)
     except ClientError as e:
+        update_progress("Analysis failed", "error")
         st.error(str(e))
         st.stop()
     except Exception:
+        update_progress("Analysis failed", "error")
         st.error("Something went wrong while analyzing the resume.")
         st.stop()
 
@@ -102,12 +155,17 @@ if "context" in st.session_state:
 
         col1, col2 = st.columns(2)
         with col1:
-            project_button = st.button("Recommend Portfolio Projects", use_container_width=True)
+            project_button = st.button(":material/rocket_launch: Recommend Portfolio Projects", use_container_width=True)
         with col2:
-            rewrite_button = st.button("Rewrite Resume", use_container_width=True)
+            rewrite_button = st.button(":material/auto_fix_high: Rewrite Resume", use_container_width=True)
+
+        if project_button: st.session_state.last_tool = "projects"
+        if rewrite_button: st.session_state.last_tool = "rewrite"
+        _a, _b = st.container(), st.container()   # result slots under the buttons; newest tool goes on top
+        proj_area, rewrite_area = (_b, _a) if st.session_state.get("last_tool") == "rewrite" else (_a, _b)
 
     context = st.session_state.context
-    with st.expander(expanded=True, label="📊 Resume Analysis"):
+    with st.expander(expanded=True, label=":material/analytics: Resume Analysis"):
         # ---- Overall Resume Score -----
         with st.container(border=True):
             st.header("Overall Resume Score")  
@@ -146,12 +204,12 @@ if "context" in st.session_state:
             with col1:
                 st.success("Strengths")
                 for s in context["analysis"].get("strengths", []):
-                    st.write(f"✓ {s}")
+                    st.write(f":material/check: {s}")
 
             with col2:
                 st.warning("Weaknesses")
                 for w in context["analysis"].get("weaknesses", []):
-                    st.write(f"⚠ {w}")
+                    st.write(f":material/warning: {w}")
 
             if context["analysis"].get("missing_sections"):
                 st.subheader("Missing Sections:")
@@ -178,7 +236,7 @@ if "context" in st.session_state:
                     st.write(f"• {w}")
 
             st.subheader("Suggested Learning")
-            st.caption("How to upskill ⬆")
+            st.caption(":material/trending_up: How to upskill")
 
             recommendations = recommendations = context["skills"].get("recommended_skills", [])
             for i in range(0, len(recommendations), 2):
@@ -222,8 +280,8 @@ if "context" in st.session_state:
 
     # ---- Suggest Projects (Agent + Function Calling: Google Search)
     if project_button:
-        if not context.get("projects"):
-            with st.spinner("Searching for suitable projects..."):
+        if not context.get("projects") or isinstance(context["projects"], dict):  # allows retry after an error
+            with proj_area, st.spinner("Searching for suitable projects..."):
                 try:
                     context["projects"] = timed_step("Complete Project rec",project_recommendation_agent,context)
                 except ClientError as e:
@@ -239,7 +297,7 @@ if "context" in st.session_state:
 
     if st.session_state.context.get("projects"):
         projects = st.session_state.context["projects"]
-        with st.expander(expanded=True, label="💡 Project Recommendations"):
+        with proj_area.expander(expanded=True, label=":material/lightbulb: Project Recommendations"):
             st.header("Project Recommendations")
             if isinstance(projects, dict) and "error" in projects:
                 st.warning(projects["error"])
@@ -273,8 +331,8 @@ if "context" in st.session_state:
 
     # ---- Resume rewrite Agent ----
     if rewrite_button:
-        if not context.get("rewrite"):
-            with st.spinner("Rewriting Resume..."):
+        if not context.get("rewrite") or "error" in context["rewrite"]:  # allows retry after an error
+            with rewrite_area, st.spinner("Rewriting Resume..."):
                 try:
                     context["rewrite"] = rewrite_agent(context)
                 except ClientError as e:
@@ -291,14 +349,15 @@ if "context" in st.session_state:
     if st.session_state.context.get("rewrite"):
         resume_info = st.session_state.context["rewrite"]
         if isinstance(resume_info, dict) and "error" in resume_info:
-            st.warning(resume_info["error"])
+            rewrite_area.warning(resume_info["error"])
+            st.stop()
         else:
             resume = resume_info.get("rewritten_resume")
             if not resume:
-                st.error("Resume rewrite could not be generated.")
+                rewrite_area.error("Resume rewrite could not be generated.")
                 st.stop()
 
-        with st.expander(expanded=True, label="📝 Resume Rewrite"):
+        with rewrite_area.expander(expanded=True, label=":material/edit_note: Resume Rewrite"):
             st.header("Rewritten Resume")
 
             overview = resume_info.get("overview", {})
@@ -322,7 +381,7 @@ if "context" in st.session_state:
 
             if formatted:
                 st.download_button(
-                    "📥 Download Rewritten Resume",
+                    ":material/download: Download Rewritten Resume",
                     formatted,
                     "rewritten_resume.txt",
                     mime="text/plain",
@@ -336,31 +395,18 @@ if "context" in st.session_state:
             if header.get("headline"):
                 st.caption(header["headline"])
 
-            st.write(
-                " | ".join(
-                    filter(
-                        None,
-                        [
-                            header.get("location", ""),
-                            header.get("phone", ""),
-                            header.get("email", "")
-                        ]
-                    )
-                )
-            )
-
-            if header.get("links"):
-                cols = st.columns(len(header["links"]))
-
-                for col, link in zip(cols, header["links"]):
-                    col.link_button(link["label"], link["url"])
+            links = [f"[{k.get('label') or k['url']}]({k['url']})"
+                for k in header.get("links", []) if k.get("url")]
+            st.write(" | ".join(filter(None, [
+                header.get("location", ""), header.get("phone", ""), header.get("email", ""), *links
+            ])))
 
             st.write(resume.get("professional_summary", ""))
 
             for section in resume.get("sections", []):
                 st.markdown(f"## {section.get('title', "")}")
 
-                match section["section_type"]:
+                match section.get("section_type"):
 
                     case "paragraphs":
                         try:
@@ -447,8 +493,8 @@ if "context" in st.session_state:
                             st.markdown(
                                 f"### {change.get('section', "")} ({change.get('severity', "")})"
                             )
-                            st.error(change.get("original", ""), icon="❌")
-                            st.success(change.get("improved", ""), icon="✅")
+                            st.error(change.get("original", ""), icon=":material/close:")
+                            st.success(change.get("improved", ""), icon=":material/check:")
                             st.caption(change.get("reason", ""))
                 except Exception:
                     st.warning("Couldn't display change log.")
