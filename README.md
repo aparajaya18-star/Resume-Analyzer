@@ -20,14 +20,6 @@ The application analyzes a resume PDF, evaluates its strengths and weaknesses, i
 
 ![Analysis](images/analysis.png)
 
-### Resume Rewrite
-
-![Rewrite](images/rewrite.png)
-
-### Project Recommendations
-
-![Projects](images/projects.png)
-
 ---
 
 ## Features
