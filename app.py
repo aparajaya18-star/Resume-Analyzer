@@ -4,6 +4,7 @@ import logging
 from utils.pdf import load_pdf
 from utils.timer import timed_step
 from renderers.view import show_resume
+from renderers.ats import show_ats
 
 from orchestrator import AnalysisError, run_pipeline
 from agents.project_recommendation import project_recommendation_agent
@@ -81,8 +82,8 @@ with center:
 <div class="hero"><span class="burst"></span>
 <span class="tag">AI-POWERED REVIEW</span>
 <h1>Resume <span class="hl">Reviewer</span></h1>
-<p>Upload a PDF and get a PDF readability estimate, skill gaps, project ideas and a full rewrite.</p>
-<span class="chip">ATS readability</span><span class="chip">Skill gaps</span><span class="chip">Project ideas</span><span class="chip">Rewrite</span>
+<p>Upload a PDF and get an ATS compatibility estimate, skill gaps, project ideas and a full rewrite.</p>
+<span class="chip">ATS compatibility</span><span class="chip">Skill gaps</span><span class="chip">Project ideas</span><span class="chip">Rewrite</span>
 </div>""", unsafe_allow_html=True)
     with st.container(border=True):
 
@@ -197,9 +198,10 @@ if "context" in st.session_state:
             ]
             available = [(name, score) for name, score in scores if score is not None]
             for column, (name, score) in zip(st.columns(len(available)), available):
-                color = "green" if score >= 5 else "red"
-                column.metric(name, f":{color}[{score} / 10]", border=True,
-                              help="Local PDF readability only. See ATS Analysis for evidence." if name == "ATS" else None)
+                maximum = 100 if name == "ATS" else 10
+                color = "green" if score >= maximum / 2 else "red"
+                column.metric(name, f":{color}[{score} / {maximum}]", border=True,
+                              help="See ATS Analysis for the category breakdown." if name == "ATS" else None)
 
         # ---- Resume Analysis -----
         with st.expander("Overview",expanded=True):
@@ -269,31 +271,7 @@ if "context" in st.session_state:
         # ---- ATS Score + Analysis (RAG Agent) ----
         if context["ats"]:
             with st.expander("ATS Analysis",expanded=True):
-                ats = context["ats"]
-                score = ats["ats_score"]
-                st.metric("PDF readability estimate", "Insufficient text" if score is None else f"{score} / 10")
-                st.caption("Local checks start at 10 and subtract the points shown below. "
-                           "They cannot verify every field or reading order, predict hiring outcomes, "
-                           "or measure job fit.")
-                st.write(ats.get("analysis", ""))
-                docs = {d["id"]: d for d in ats.get("retrieved_context", [])}
-                for check, step in zip(ats.get("checks", []), ats.get("improvements", [])):
-                    with st.container(border=True):
-                        points = check["points"]
-                        st.caption(f"−{points} points" if points else "For review · no deduction")
-                        st.write(check["observation"])
-                        st.text(step)
-                        ref = docs[check["reference"]]
-                        st.markdown(f'[{ref["source"]} · {ref["section"]}]({ref["url"]})')
-
-                with st.expander("Check extracted text against your PDF"):
-                    st.text(context.get("input", {}).get("resume_text", ""))
-                with st.expander("Sources and parsing guidance"):
-                    for doc in docs.values():
-                        st.markdown(f'**[{doc["title"]}]({doc["url"]})**')
-                        st.caption(f'{doc["source"]} · {doc["date"]} · {doc["format"]} · {doc["license"]}')
-                        st.write(doc["section"])
-                        st.text(doc["content"])
+                show_ats(context["ats"], context.get("input", {}))
 
     if tools_ready and project_button:
         if not context.get("projects") or isinstance(context["projects"], dict):  # allows retry after an error

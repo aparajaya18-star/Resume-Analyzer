@@ -128,28 +128,35 @@ The recommendations are personalized using:
 
 # Agent 4 — ATS Analysis (RAG)
 
-PyMuPDF extracts text and page diagnostics in one pass. The ATS agent checks those signals independently of the recruiter’s opinion, years of experience, optional sections and job keywords. **PDF readability** is a local heuristic, not a commercial parser benchmark, a job match or a hiring prediction.
+The ATS agent combines local PDF checks with one structured Gemini review. It ignores the recruiter score, career stage, optional sections and job fit. The score is a product heuristic, not a vendor benchmark or a hiring prediction.
 
 ## Scoring rules and limitations
 
-Start at 10 and subtract once per category, with a minimum of 1. These provisional weights reflect product choices. No vendor or study supplied them.
+| Category | Weight | Independent checks and weights |
+| --- | ---: | --- |
+| Machine readability | 20 | Text layer coverage 12, character integrity 5, word integrity 3 |
+| Layout and formatting | 15 | Body text size 5, reading order 10 |
+| Section organization | 15 | Recognizable labels 6, boundaries 9 |
+| Information extractability | 20 | Distinct field values 10, entry associations 10 |
+| Dates and chronology | 10 | Usable values 5, consistent notation 2, association with entries 3 |
+| Skill text readability | 15 | Term separation 9, preservation of punctuation and characters 6 |
+| Contact accessibility | 5 | Contact method 4, provided link text 1 |
 
-| Observation | Deduction |
-| --- | --- |
-| One or more pages with images and no extracted text beyond standalone page numbers in the margins | 4 |
-| Replacement characters, NULs or unresolved character IDs | 1 for 1–4 markers, 4 for 5 or more |
-| A sequence of at least six individually spaced Latin letters | 2 |
-| Side-by-side text blocks or no recognized phone or email | Review only |
+Python calculates credit for each of the 16 checks independently. Only the most severe supported finding counts within one check. A pass earns 100% of that check’s weight. A localized inconvenience earns 85%, partial loss 60%, major loss 25% and total loss zero. For example, the major tier applies to text coverage when at least half of the pages contain images without body text. A single scanned page in a longer document can be a partial loss. Blank pages alone do not trigger this check.
 
-Fewer than 100 alphanumeric characters yields no numeric estimate. A completely textless file stops before analysis with OCR advice. The reading-order check uses overlapping vertical ranges of substantial text blocks. It can miss columns merged into one block. Decorative images and spaced headings can trigger false positives. A clean result cannot establish that fields, dates or skills were mapped correctly. The app exposes the extracted text so users can check it against the PDF.
+Divide earned points by applicable weight and scale to 100, rounding once to a tenth. Omit the score below 100 alphanumeric characters or 50 applicable points. Inapplicable and unverifiable criteria are excluded. Review notes carry no penalty. Only high-confidence model concerns with a matching excerpt can lower the score. Repeated identical excerpts across model deductions receive one deduction. Related findings with different excerpts can still overlap.
+
+The score measures whether text and field relationships survive extraction. It does not assess expertise, which skills the candidate should have, whether skills are demonstrated in the work history, or employment gaps. Those questions should not affect a parsing score. A skills list is optional. The separate skills agent handles skill assessment.
+
+Direct field comparisons show literal matches, mismatches and possible omissions for review. These counts do not measure recall against ground truth. An abbreviation or parser error alone does not reduce the score. Layout diagnostics cannot identify every table, image, clipping issue or reading-order error. Columns alone and short local phone numbers are advisory. The layout check looks for a heading interrupted by a different column’s heading before its own entries resume. A wrapped LinkedIn URL prompts review. Digits in profile links are excluded when looking for a direct contact method. A dominant body size from 9 to under 10 pt prompts a readability suggestion, with extra spacing advice for pages containing at least 400 words. These typography suggestions carry no deduction.
 
 ## Retrieval and generation
 
 The reviewed corpus lives in [knowledge_base/ats_v2](knowledge_base/ats_v2). Each original summary covers a single topic and joins to its source by publisher ID. Quotes belong to the linked sources. Dates indicate publication, update or revision status as labeled. The Howard reference is the SSRN abstract. No Figshare license is assumed.
 
-On first use each process builds a content-versioned, in-memory Chroma collection. Each concept is one binary vector dimension. Inner product finds overlapping tags. The retriever covers observed topics first, breaking ties by editorial source rank and stable passage ID. General guidance covers layout, confidence, keyword matching and fields. Only the passages cited by checks enter the generation prompt. The FAQ is available for definition queries. This controlled vocabulary requires an explicit tag when adding a check.
+On first use each process builds a content-versioned, in-memory Chroma collection. Each concept is one binary vector dimension. Inner product finds overlapping tags. The retriever covers observed topics first, breaking ties by editorial source rank and stable passage ID. Guidance covers layout, sections, dates, terminology, fields and parser limitations. Five category-specific passages enter the generation prompt. The FAQ is available for definition queries. This controlled vocabulary requires an explicit tag when adding a check.
 
-Gemini receives observations and cited guidance, with one response key per check. It cannot assign points. With no findings the ATS agent skips generation. The prior Markdown files in `knowledge_base/ats` and binary database in `data/` are historical artifacts and never enter the index. Restart after editing the JSON files. Run `python -m rag.build_db` to validate and build a temporary index, and `python -m unittest test_ats` for extraction and retrieval regressions.
+For inputs with sufficient text, Gemini receives extracted resume text, parsed field checks, diagnostics and guidance in one assessment request. No PDF bytes are sent by this stage. Python verifies quoted evidence and calculates points. The qualitative judgments can vary on repeat runs. The prior Markdown files in `knowledge_base/ats` and binary database in `data/` are historical artifacts and never enter the index. Restart after editing the JSON files. Run `python -m rag.build_db` to validate and build a temporary index, and `python -m unittest test_ats` for extraction and retrieval regressions.
 
 ---
 

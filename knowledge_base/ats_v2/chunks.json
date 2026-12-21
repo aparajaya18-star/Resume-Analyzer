@@ -38,5 +38,15 @@
     "id": "pdf-text", "publisher": "lever", "section": "Selectable text and image-only pages",
     "concepts": ["pdf", "text_layer", "encoding", "images"],
     "content": "Lever lists “Adobe PDF” among the formats its parser accepts and suggests checking whether text can be highlighted. Selecting and copying a paragraph is a useful first test for an image-only export. Repeat the check for each page because a PDF can mix scanned pages and real text. If visible words cannot be copied, export again from the editable document or use optical character recognition and proofread the result. If text can be copied but characters change, inspect the font encoding or try a different export method. Selectable text alone does not prove that every field will be assigned correctly by an employer’s software."
+  },
+  {
+    "id": "dates", "publisher": "harvard", "section": "Chronology and identifying entries",
+    "concepts": ["dates", "chronology", "organization"],
+    "content": "Harvard’s guide recommends consistency throughout a resume and listing recent information first within a section. A practical way to check chronology is to read only each employer, role and date range. Check whether a new reader could attach each date to the right position. For a promotion, show which dates belong to each title. Keep the order clear when positions overlap. An overlap or an employment gap alone is not evidence of a formatting problem. Month and year can clarify short roles, but a year alone may be sufficient for a degree. Replace unfinished template dates with real dates where known. Never supply a date from guesswork."
+  },
+  {
+    "id": "type", "publisher": "ucm", "section": "Typography and page layout",
+    "concepts": ["typography", "spacing", "alignment"],
+    "content": "The University of Central Missouri recommends a simple reading path and suggests body type around 10 to 12 points. This is a readability guideline rather than an ATS requirement. If most of a document is unusually small, try trimming repetition before shrinking the type further. Check that labels stay close to their values and compare the extracted order with the visible page. A small footer, a second font or a date aligned at the right margin does not by itself demonstrate information loss. Look for collisions between unrelated lines and repeated text from overlaid objects before attributing extraction problems to the layout."
   }
 ]

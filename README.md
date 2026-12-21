@@ -34,7 +34,11 @@ The skill gap agent scores the candidate’s technical skills, identifies gaps a
 
 ### ATS Analysis (RAG)
 
-The app checks what it can extract from the PDF and shows the text for comparison. Each finding links to guidance from the [reviewed source list](knowledge_base/ats_v2/sources.json). The score measures local PDF readability. It does not predict hiring outcomes or compare the resume with a job description.
+The ATS agent estimates how reliably a parser can read the resume. It uses 16 checks across seven areas and scales the result to **100 points** based on the applicable checks. These cover text extraction, layout and reading order, section boundaries, field recognition, dates, skill names and contact details.
+
+The dashboard shows what affected the score and lists optional improvements separately. For example, a sidebar can cost points if it interrupts the reading order. Small but readable text may prompt a suggestion without a deduction. You can compare parsed fields with the extracted text and follow each finding to the [reviewed guidance](knowledge_base/ats_v2/sources.json).
+
+The score estimates PDF readability. It does not measure skill proficiency, compare the resume with a job description or predict hiring outcomes.
 
 See the [scoring rules and limitations](ARCHITECTURE.md#agent-4--ats-analysis-rag).
 
@@ -157,6 +161,7 @@ Resume-Analyzer/
 │   ├── resume_analysis.py
 │   ├── skill_gap.py
 │   ├── ats_agent.py
+│   ├── ats_score.py
 │   ├── project_recommendation.py
 │   └── resume_rewrite.py
 │
