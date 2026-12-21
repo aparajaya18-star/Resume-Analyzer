@@ -1,119 +1,76 @@
-from langchain_community.document_loaders import DirectoryLoader, UnstructuredMarkdownLoader
-from langchain_text_splitters import RecursiveCharacterTextSplitter, MarkdownHeaderTextSplitter
-import chromadb
-from chromadb import Documents, EmbeddingFunction, Embeddings
+"""A small, versioned Chroma index of reviewed ATS passages only."""
+import json
+from functools import lru_cache
+from hashlib import sha256
 from pathlib import Path
-import hashlib
+from threading import Lock
 
-from utils.agent_call import get_gemini_client
-from utils.retry import retry_api
+ROOT = Path(__file__).resolve().parents[1] / "knowledge_base" / "ats_v2"
+_lock = Lock()
 
-# Function add particular folder to db
-def index_folder(folder_path, collection_name):
-    # Load all markdown files from folders
-    loader = DirectoryLoader(
-        folder_path, 
-        glob="**/*.md", 
-        loader_cls=UnstructuredMarkdownLoader
+
+def passages():
+    sources = json.loads((ROOT / "sources.json").read_text())
+    chunks = json.loads((ROOT / "chunks.json").read_text())
+    seen = set()
+    for chunk in chunks:
+        source = sources[chunk["publisher"]]
+        if chunk["id"] in seen or not 100 <= len(chunk["content"].split()) <= 200:
+            raise ValueError(f"Invalid ATS passage: {chunk['id']}")
+        seen.add(chunk["id"])
+        yield {**source, **chunk}
+
+
+def vector(concepts, vocabulary):
+    # Independent, human-readable dimensions. No model download or API key.
+    return [float(term in concepts) for term in vocabulary]
+
+
+@lru_cache(maxsize=1)
+def _index():
+    import chromadb
+    from chromadb.config import Settings
+
+    rows = list(passages())
+    vocabulary = sorted({term for row in rows for term in row["concepts"]})
+    version = sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()[:16]
+    client = chromadb.EphemeralClient(settings=Settings(anonymized_telemetry=False))
+    db = client.get_or_create_collection(
+        name=f"ats-v2-{version}", embedding_function=None,
+        configuration={"hnsw": {"space": "ip"}},
     )
-    
-    raw_documents = loader.load()
-    # Split into chunks
-    final_documents = split_text(raw_documents)
-    # Embed and add to db
-    db = get_db(collection_name)
-    db = add_to_db(db, final_documents)
-
-    return db
-
-# Function: Splits data into chunks
-def split_text(raw_documents):
-
-    # MarkdownHeaderTextSplitter preserves document structure based on headers (#, ##)
-    headers_to_split_on = [
-        ("#", "Header 1"),
-        ("##", "Header 2"),
-        ("###", "Header 3"),
-    ]
-    markdown_splitter = MarkdownHeaderTextSplitter(headers_to_split_on=headers_to_split_on)
-
-    # Recursive splitter breaks down chunks further if they exceed the target size
-    text_splitter = RecursiveCharacterTextSplitter(
-        chunk_size=1000, 
-        chunk_overlap=200
+    db.upsert(
+        ids=[row["id"] for row in rows],
+        documents=[row["content"] for row in rows],
+        embeddings=[vector(row["concepts"], vocabulary) for row in rows],
+        metadatas=[{**{k: v for k, v in row.items() if k != "content"},
+                    "concepts": ", ".join(row["concepts"])} for row in rows],
     )
+    return db, vocabulary
 
-    final_documents = []
-    for doc in raw_documents:
-        # Split by markdown headers first
-        header_splits = markdown_splitter.split_text(doc.page_content)
-        # Ensure source metadata carries over
-        for split in header_splits:
-            split.metadata["source"] = doc.metadata.get("source", "Unknown")
-        
-        # Sub-split into uniform chunk sizes
-        chunks = text_splitter.split_documents(header_splits)
-        final_documents.extend(chunks)
 
-    return final_documents
+def get_index():
+    with _lock:
+        return _index()
 
-# Function: Embeds Data using Gemini Embeddings API
-class GeminiEmbeddingFunction(EmbeddingFunction):
-    def __call__(self, input: Documents) -> Embeddings:
-        # Use the Gemini Embeddings API to generate embeddings for the input documents
-        client = get_gemini_client()
-        result = retry_api(
-            lambda: client.models.embed_content(model="gemini-embedding-2", contents=input),
-            retries=2,
-        )  
 
-        return [embedding.values for embedding in result.embeddings]
-
-# Function: Create a persistent Chroma client and collection
-def get_db(db_name):
-
-    client = chromadb.PersistentClient(path="data/")
-
-    try:
-        return client.get_collection(
-            f"{db_name}_collection",
-            embedding_function=GeminiEmbeddingFunction()
-        )
-
-    except:
-        return client.create_collection(
-            f"{db_name}_collection",
-            embedding_function=GeminiEmbeddingFunction()
-        )
-
-# Function: Stores Data in ChromaDB
-def add_to_db(db, documents):
-
-    for i, doc in enumerate(documents):
-
-        source = Path(doc.metadata["source"]).name
-
-        metadata = {
-            "source": str(source),
-            "chunk": int(i),
-            "header1": str(doc.metadata.get("Header 1", "")),
-            "header2": str(doc.metadata.get("Header 2", "")),
-            "header3": str(doc.metadata.get("Header 3", "")),
-        }
-
-        doc_id = hashlib.sha256(doc.page_content.encode()).hexdigest()
-
-        db.add(documents=[doc.page_content], 
-               ids = [f"{source}_{doc_id}"],
-               metadatas=[metadata]
-                )
-
-    return db
-
-# Retrieving Relevant Passages from ChromaDB
-def retrieve(query, db, k=4):
-
-    return db.query(
-        query_texts=[query],
-        n_results=k
-    )
+def retrieve(concepts, k=4):
+    """Cover each requested topic in order, breaking ties by editorial rank."""
+    db, vocabulary = get_index()
+    topics = list(dict.fromkeys(term for term in concepts if term in vocabulary))
+    if not topics or k <= 0:
+        return []
+    result = db.query(query_embeddings=[vector(topics, vocabulary)], n_results=db.count(),
+                      include=["documents", "metadatas", "distances"])
+    rows = [{**meta, "content": doc} for meta, doc, distance in zip(
+        result["metadatas"][0], result["documents"][0], result["distances"][0]
+    ) if distance < 1]
+    rows.sort(key=lambda row: (row["rank"], row["id"]))
+    selected = []
+    for topic in topics:
+        if any(topic in row["concepts"].split(", ") for row in selected):
+            continue
+        match = next((row for row in rows if topic in row["concepts"].split(", ")), None)
+        if match:
+            selected.append(match)
+    return selected[:k]

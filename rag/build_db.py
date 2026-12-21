@@ -1,5 +1,6 @@
-from database import index_folder
-import sys
-print(sys.executable)
+"""Validate the local corpus and build the same in-memory index as the app."""
+from rag.database import get_index
 
-ats_database = index_folder("knowledge_base/ats", "ats")
+if __name__ == "__main__":
+    collection, topics = get_index()
+    print(f"{collection.name}: {collection.count()} passages, {len(topics)} concepts")

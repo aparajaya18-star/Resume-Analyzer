@@ -1,107 +1,94 @@
-from utils.builder import build_context, build_query
+"""Check PDF extraction locally. Retrieved advice can explain but never score."""
+import re
+
+from rag.database import retrieve
 from utils.agent_call import call_gemini, TEMPERATURES
 
+# Detect long runs of detached letters, not e.g. a pair of initials.
+SPACED = re.compile(r"(?<!\w)(?:[A-Za-z][ \t]+){5,}[A-Za-z](?!\w)")
+EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
+PHONE = re.compile(r"(?<!\d)\+?\d(?:[ ().-]*\d){8,14}(?!\d)")
+BROKEN = re.compile(r"[\ufffd\x00]|\(cid:\d+\)")
 
+
+def assess(text, metadata):
+    """Return a local heuristic, never a vendor confidence or matching score."""
+    checks = []
+
+    def flag(topic, points, observation, fix):
+        checks.append(dict(topic=topic, points=points, observation=observation, fix=fix))
+
+    missing = metadata.get("image_pages_without_text", [])
+    if missing:
+        pages = ", ".join(map(str, missing))
+        flag("text_layer", 4, f"Images but no body text extracted on pages {pages}.",
+             "Check whether these pages contain important text. If so, export from the source or use OCR.")
+    broken = len(BROKEN.findall(text))
+    if broken:
+        points = 4 if broken >= 5 else 1
+        flag("encoding", points, f"Found {broken} unreadable character markers in extracted text.",
+             "Copy the PDF into plain text and check for missing characters. Re-export if needed.")
+    spaced = len(SPACED.findall(text))
+    if spaced:
+        flag("fragmentation", 2, f"Found {spaced} sequences of individually spaced letters.",
+             "Check headings and names for manual spaces between letters.")
+    parallel = metadata.get("parallel_pages", [])
+    if parallel:
+        pages = ", ".join(map(str, parallel))
+        flag("columns", 0, f"Side-by-side text blocks on pages {pages}.",
+             "Check the extracted reading order before changing the layout.")
+    if not EMAIL.search(text) and not PHONE.search(text):
+        flag("contact", 0, "No recognizable email address or phone number in the text.",
+             "Check whether your preferred contact information survives copying to plain text.")
+
+    # With very little evidence a high score would be especially misleading.
+    if sum(char.isalnum() for char in text) < 100:
+        flag("text_layer", 0, "Too little text to estimate readability reliably.",
+             "Compare the extracted text with the visible PDF before relying on the result.")
+        return None, checks
+    return max(1, 10 - sum(c["points"] for c in checks)), checks
 
 
 PROMPT = """
-You are an ATS (Applicant Tracking System) resume review agent.
-
-You are given:
-1. Structured information extracted from a resume.
-2. Previous analysis from other agents.
-3. Relevant ATS guidance retrieved from an ATS knowledge base.
-
-Your job is to evaluate the resume with respect to:
-
-1. Section completeness
-2. Contact information and professional links
-3. Formatting consistency
-4. ATS readability
-5. Keyword coverage
-6. File metadata (if relevant)
-
-Use the retrieved ATS guidance whenever it applies.
-
-Do not recommend visual design changes that reduce ATS compatibility.
-
-If the retrieved guidance does not mention a topic, rely only on the resume information.
-
-Score ATS compatibility based only on factors affecting automated parsing and discoverability.
-Do not reduce the score simply because the candidate has limited experience.
-
-1–2
-Poor ATS compatibility
-
-3–4
-Several major issues likely to hurt parsing
-
-5–6
-Generally readable but missing important ATS practices
-
-7–8
-Strong ATS compatibility with only minor improvements needed
-
-9–10
-Excellent ATS-ready resume
-
-Rules:
-- Base recommendations on the retrieved ATS guidance whenever applicable.
-- Do not invent ATS rules that are not supported by the retrieved documents.
-- If the retrieved documents do not cover a topic, rely only on the resume information.
-- Keep recommendations concise and actionable.
-- Return only valid JSON matching the schema.
+Explain the supplied PDF extraction observations with practical next steps.
+Use only the cited guidance assigned to each observation. Give one brief,
+specific verification or repair step per observation, keyed by its ID.
+Never introduce other issues, speculate about a layout, recommend unrelated
+sections, assess keywords, invent qualifications or predict hiring outcomes.
+Do not give a score. An observation can be a false positive. Phrase advice
+conditionally and keep the original facts. Return JSON only.
 """
-RESPONSE_SCHEMA = {
-    "type": "object",
-    "properties":{
-        "ats_score": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 10
-                },
-        "analysis":{
-            "type": "string",
-            "maxLength": 250
-        },
-        "issues":{
-            "type": "array",
-            "maxItems": 6,
-            "items": {"type": "string"}
-        },
-        "improvements":{
-            "type": "array",
-            "maxItems": 6,
-            "items": {"type": "string"}
-        }
-    },
-    "required": ["ats_score", "analysis", "issues", "improvements"]
-}
+
 
 def ats_rag_agent(context):
-
-    from rag.database import retrieve, get_db
-
-    ats_database = get_db("ats")
-    query = build_query("ats", context)
-    results = retrieve(query, ats_database)
-
-    retrieved_info = []
-
-    for doc, meta in zip(results["documents"][0], results["metadatas"][0]):
-        retrieved_info.append(
-            {
-                "source": meta["source"],
-                "section": meta.get("header2") or meta.get("header1"),
-                "content": doc
-            }
-        )
-
-    if not retrieved_info:
+    source = context["input"]
+    score, checks = assess(source["resume_text"], source["metadata"])
+    topics = [c["topic"] for c in checks] + ["layout", "confidence", "keywords", "fields", "skills"]
+    documents = retrieve(topics, k=len(set(topics)))
+    if not documents:
         raise RuntimeError("ATS knowledge unavailable")
 
-    resume_context = build_context("ats", context, retrieved_info)
-    response = call_gemini(resume_context, PROMPT, RESPONSE_SCHEMA, temp=TEMPERATURES['ats'], retries=3)
+    for check in checks:
+        doc = next(d for d in documents if check["topic"] in d["concepts"].split(", "))
+        check["reference"] = doc["id"]
 
-    return {"retrieved_context": retrieved_info,
-        **response}
+    improvements = []
+    if checks:
+        observations = {f"check_{i}": check for i, check in enumerate(checks)}
+        schema = {
+            "type": "object", "required": list(observations),
+            "properties": {key: {"type": "string", "minLength": 1, "maxLength": 300}
+                           for key in observations},
+        }
+        guidance = {d["id"]: d["content"] for d in documents
+                    if any(c["reference"] == d["id"] for c in checks)}
+        response = call_gemini({"observations": observations, "guidance": guidance},
+                               PROMPT, schema, temp=TEMPERATURES["ats"], retries=3)
+        improvements = [response[key] for key in observations]
+    return {
+        "ats_score": score, "checks": checks, "retrieved_context": documents,
+        "analysis": ("Review the extraction checks below." if checks else
+                     "No image-only pages, unreadable character markers or widely spaced words detected."),
+        "issues": [c["observation"] for c in checks],
+        "improvements": improvements,
+    }

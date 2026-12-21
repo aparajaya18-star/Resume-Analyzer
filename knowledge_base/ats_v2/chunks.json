@@ -1,0 +1,42 @@
+[
+  {
+    "id": "layout-study", "publisher": "howard", "section": "Layout and information loss",
+    "concepts": ["layout", "columns", "reading_order", "formatting"],
+    "content": "Howard’s preprint abstract describes 200 resumes across five designs and ten commercial systems. It reports 94.0% mean composite accuracy for the single-column design and 29.6% for the infographic design. It also reports 22.4% average information loss for two-column layouts and identifies “column-order inversion” as a failure mode. These are aggregate results from that benchmark. They cannot determine how an individual employer will read a particular file. To evaluate a specific document, copy its text into a plain editor and follow the sequence of roles, employers and dates. If unrelated entries alternate, place those entries in a single reading sequence and repeat the check."
+  },
+  {
+    "id": "profile-fields", "publisher": "bullhorn", "section": "What a parser populates",
+    "concepts": ["fields", "contact", "education", "experience"],
+    "content": "Bullhorn describes a workflow that maps incoming resumes to candidate records. Examples include “Current Company” and “Job Title”, along with contact details, education, skills and work history. The article separately lists fields that can stay empty without configured defaults, including custom fields. This distinction matters when reviewing an application form. A blank field could reflect the configuration of that particular system. Check whether the original document contains the relevant fact and whether the extracted text preserves it. Correct a form manually when necessary. Adding unrelated credentials or inventing data to fill every possible field would undermine the accuracy of the application."
+  },
+  {
+    "id": "confidence", "publisher": "bullhorn", "section": "Interpreting parser confidence",
+    "concepts": ["confidence", "limitations", "scoring"],
+    "content": "Bullhorn describes its “Confidence Percentage” as a measure of how accurately its parser interpreted information in a resume. That measure belongs to a specific product and workflow. This reviewer has no access to a hiring organization’s parsing results or settings. A local PDF check can identify text that disappeared, split apart or changed during extraction. It cannot reproduce Bullhorn’s confidence percentage. Review contact fields, position titles and dates in the employer’s own application preview whenever available. Treat any local rating as a prompt to inspect specific evidence. Do not use it to predict the chance of an interview or to assess the candidate’s qualifications."
+  },
+  {
+    "id": "job-match", "publisher": "myths", "section": "Keyword matching and hiring myths",
+    "concepts": ["keywords", "matching", "limitations"],
+    "content": "ATSVerification describes third-party match scores as “estimates of word overlap”. A document can repeat many terms from a job advertisement and still lose an important date or employer when converted to text. Conversely, a reader can recover the entire document without knowing which position the applicant wants. Evaluate the two questions independently. Without a specific posting, leave job alignment unassessed. When tailoring a resume, mention a relevant skill in the context of work the applicant actually performed. Avoid repeated lists of the same terms or hidden text. A successful extraction provides no guarantee that a recruiter will shortlist the candidate."
+  },
+  {
+    "id": "field-reliability", "publisher": "wiki", "section": "Checking skills and structured fields",
+    "concepts": ["skills", "fields", "formatting", "headings"],
+    "content": "The résumé article summarizes differences in how reliably parsers recognize names, titles and locations compared with “skills, industries, and other less structured information”. Use this as background guidance. A practical check is to compare the skills in the source document against the plain text, including punctuation in terms such as C++ or C#. Group related items under descriptive headings and use readable text for important labels. A parser might miss a field even when the text is present. Avoid assuming a specific employer requires a particular font, summary, list of certifications or number of projects. Use evidence from the file when identifying problems."
+  },
+  {
+    "id": "definition", "publisher": "resume", "section": "What ATS-friendly means",
+    "concepts": ["definition", "terminology"],
+    "content": "Resume.com describes an ATS as a system employers use to “process resumes”. For a practical document review, ask whether a system can recover the content that a person sees on the page. Start with the name, a way to reach the candidate and one recent position or qualification. Check that dates stay close to their entries. Compare the plain text with the visible PDF, especially when an online application asks for individual fields to be confirmed. The term ATS-friendly is a general description. A builder’s label alone cannot certify successful import into every employer’s software or imply any particular hiring outcome."
+  },
+  {
+    "id": "partial-parse", "publisher": "greenhouse", "section": "Fragmented text and complex formatting",
+    "concepts": ["fragmentation", "formatting", "contact", "reading_order", "headings"],
+    "content": "Greenhouse documents cases where formatting leads to a “partial resume parse”. Examples include letters separated by spaces, complex tables and contact information inside a header, footer or text box. A visually polished page can still produce individual letters instead of searchable words. Copy the affected heading or contact line into plain text and compare it with the original. If a name is split into letters, remove manual spaces before exporting again. When contact details disappear, move them into ordinary body text near the top. An ordinary section heading in the body is different from a repeating page header. Only recommend changing a specific layout feature when there is evidence of it."
+  },
+  {
+    "id": "pdf-text", "publisher": "lever", "section": "Selectable text and image-only pages",
+    "concepts": ["pdf", "text_layer", "encoding", "images"],
+    "content": "Lever lists “Adobe PDF” among the formats its parser accepts and suggests checking whether text can be highlighted. Selecting and copying a paragraph is a useful first test for an image-only export. Repeat the check for each page because a PDF can mix scanned pages and real text. If visible words cannot be copied, export again from the editable document or use optical character recognition and proofread the result. If text can be copied but characters change, inspect the font encoding or try a different export method. Selectable text alone does not prove that every field will be assigned correctly by an employer’s software."
+  }
+]

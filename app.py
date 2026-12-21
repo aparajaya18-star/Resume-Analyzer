@@ -81,8 +81,8 @@ with center:
 <div class="hero"><span class="burst"></span>
 <span class="tag">AI-POWERED REVIEW</span>
 <h1>Resume <span class="hl">Reviewer</span></h1>
-<p>Upload a PDF and get an ATS score, skill gaps, project ideas and a full rewrite.</p>
-<span class="chip">ATS score</span><span class="chip">Skill gaps</span><span class="chip">Project ideas</span><span class="chip">Rewrite</span>
+<p>Upload a PDF and get a PDF readability estimate, skill gaps, project ideas and a full rewrite.</p>
+<span class="chip">ATS readability</span><span class="chip">Skill gaps</span><span class="chip">Project ideas</span><span class="chip">Rewrite</span>
 </div>""", unsafe_allow_html=True)
     with st.container(border=True):
 
@@ -118,9 +118,9 @@ if uploaded_file and submit_button:
     def update_progress(message, state="running"):
         status.update(label=message, state=state)
 
-    # Load text from File
+    diagnostics = {}
     try:
-        text, num_pages = timed_step("Load PDF", load_pdf, uploaded_file)
+        text, num_pages = timed_step("Load PDF", load_pdf, uploaded_file, diagnostics=diagnostics)
     except Exception:
         update_progress("Analysis failed", "error")
         st.error("Unable to read the uploaded PDF.")
@@ -128,7 +128,7 @@ if uploaded_file and submit_button:
 
     if not text.strip():
         update_progress("Analysis failed", "error")
-        st.error("No text could be extracted from this PDF.")
+        st.error("No text could be extracted. Export a text-based PDF or run OCR on scanned pages, then upload again.")
         st.stop()
 
     # Save File Metadata
@@ -136,7 +136,8 @@ if uploaded_file and submit_button:
         "name": uploaded_file.name,
         "type": uploaded_file.type,
         "size": uploaded_file.size,
-        "total pages": num_pages
+        "total pages": num_pages,
+        **diagnostics,
     }
 
     # Call orchestrator
@@ -197,7 +198,8 @@ if "context" in st.session_state:
             available = [(name, score) for name, score in scores if score is not None]
             for column, (name, score) in zip(st.columns(len(available)), available):
                 color = "green" if score >= 5 else "red"
-                column.metric(name, f":{color}[{score} / 10]", border=True)
+                column.metric(name, f":{color}[{score} / 10]", border=True,
+                              help="Local PDF readability only. See ATS Analysis for evidence." if name == "ATS" else None)
 
         # ---- Resume Analysis -----
         with st.expander("Overview",expanded=True):
@@ -267,22 +269,31 @@ if "context" in st.session_state:
         # ---- ATS Score + Analysis (RAG Agent) ----
         if context["ats"]:
             with st.expander("ATS Analysis",expanded=True):
-                st.metric("Score:", f"{context['ats']['ats_score']} / 10")
-                st.write(context["ats"].get("analysis", ""))
+                ats = context["ats"]
+                score = ats["ats_score"]
+                st.metric("PDF readability estimate", "Insufficient text" if score is None else f"{score} / 10")
+                st.caption("Local checks start at 10 and subtract the points shown below. "
+                           "They cannot verify every field or reading order, predict hiring outcomes, "
+                           "or measure job fit.")
+                st.write(ats.get("analysis", ""))
+                docs = {d["id"]: d for d in ats.get("retrieved_context", [])}
+                for check, step in zip(ats.get("checks", []), ats.get("improvements", [])):
+                    with st.container(border=True):
+                        points = check["points"]
+                        st.caption(f"−{points} points" if points else "For review · no deduction")
+                        st.write(check["observation"])
+                        st.text(step)
+                        ref = docs[check["reference"]]
+                        st.markdown(f'[{ref["source"]} · {ref["section"]}]({ref["url"]})')
 
-                st.subheader("Issues: ")
-                for i in context["ats"].get("issues", []):
-                    st.write(f"• {i}")
-
-                st.subheader("Improvements: ")
-                for i in context["ats"].get("improvements", []):
-                    st.write(f"• {i}")
-
-                with st.expander("Retrieved ATS Knowledge"):
-                    for doc in context["ats"].get("retrieved_context", []):
-                        st.markdown(f"**{doc.get('source', "")}**")
-                        st.caption(doc.get("section", ""))
-                        st.write(doc.get("content", ""))
+                with st.expander("Check extracted text against your PDF"):
+                    st.text(context.get("input", {}).get("resume_text", ""))
+                with st.expander("Sources and parsing guidance"):
+                    for doc in docs.values():
+                        st.markdown(f'**[{doc["title"]}]({doc["url"]})**')
+                        st.caption(f'{doc["source"]} · {doc["date"]} · {doc["format"]} · {doc["license"]}')
+                        st.write(doc["section"])
+                        st.text(doc["content"])
 
     if tools_ready and project_button:
         if not context.get("projects") or isinstance(context["projects"], dict):  # allows retry after an error

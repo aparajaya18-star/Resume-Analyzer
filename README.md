@@ -34,7 +34,9 @@ The skill gap agent scores the candidate’s technical skills, identifies gaps a
 
 ### ATS Analysis (RAG)
 
-The ATS agent retrieves guidance from a curated knowledge base to estimate ATS compatibility. It flags formatting issues, missing sections and gaps in keyword coverage, then suggests improvements.
+The app checks what it can extract from the PDF and shows the text for comparison. Each finding links to guidance from the [reviewed source list](knowledge_base/ats_v2/sources.json). The score measures local PDF readability. It does not predict hiring outcomes or compare the resume with a job description.
+
+See the [scoring rules and limitations](ARCHITECTURE.md#agent-4--ats-analysis-rag).
 
 ### Portfolio Project Recommendations
 
@@ -100,7 +102,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
 **RAG**
 - ChromaDB
-- Gemini Embeddings
+- Local topic vectors and [reviewed passages](knowledge_base/ats_v2/chunks.json)
 
 **Search**
 - Tavily Search API
@@ -163,7 +165,7 @@ Resume-Analyzer/
 ├── schemas/
 ├── templates/
 ├── utils/
-├── data/
+├── knowledge_base/ats_v2/
 ├── app.py
 ├── orchestrator.py
 ├── ARCHITECTURE.md
@@ -192,7 +194,7 @@ The app retries temporary API failures with increasing delays. Generation reques
 | --- | --- | --- |
 | Information extraction | 5 | Retry analysis with the same upload |
 | Resume analysis | 4 | Retry analysis with the same upload |
-| Skill gap or ATS analysis | 3 for generation, 2 for embeddings | Keep the successful results and identify the missing section |
+| Skill gap or ATS analysis | 3 for generation | Keep the successful results and identify the missing section |
 | Project recommendations or resume rewrite | 2 | Show a message and let the user retry that tool |
 
 Both additional tools require all four analysis stages to succeed. If a section is missing, select **Analyze Resume** to run the analysis again.

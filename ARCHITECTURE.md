@@ -128,61 +128,28 @@ The recommendations are personalized using:
 
 # Agent 4 — ATS Analysis (RAG)
 
-Unlike the previous agents, ATS recommendations are grounded using Retrieval-Augmented Generation.
+PyMuPDF extracts text and page diagnostics in one pass. The ATS agent checks those signals independently of the recruiter’s opinion, years of experience, optional sections and job keywords. **PDF readability** is a local heuristic, not a commercial parser benchmark, a job match or a hiring prediction.
 
-## Pipeline
+## Scoring rules and limitations
 
-```
-Resume
-   │
-Generate Query
-   │
-Retrieve Documents
-   │
-Relevant ATS Context
-   │
-Gemini
-   │
-ATS Analysis
-```
+Start at 10 and subtract once per category, with a minimum of 1. These provisional weights reflect product choices. No vendor or study supplied them.
 
-The agent combines:
+| Observation | Deduction |
+| --- | --- |
+| One or more pages with images and no extracted text beyond standalone page numbers in the margins | 4 |
+| Replacement characters, NULs or unresolved character IDs | 1 for 1–4 markers, 4 for 5 or more |
+| A sequence of at least six individually spaced Latin letters | 2 |
+| Side-by-side text blocks or no recognized phone or email | Review only |
 
-- parsed resume information
-- previous analysis
-- retrieved ATS guidance
+Fewer than 100 alphanumeric characters yields no numeric estimate. A completely textless file stops before analysis with OCR advice. The reading-order check uses overlapping vertical ranges of substantial text blocks. It can miss columns merged into one block. Decorative images and spaced headings can trigger false positives. A clean result cannot establish that fields, dates or skills were mapped correctly. The app exposes the extracted text so users can check it against the PDF.
 
-to produce grounded ATS recommendations instead of relying solely on model memory.
+## Retrieval and generation
 
----
+The reviewed corpus lives in [knowledge_base/ats_v2](knowledge_base/ats_v2). Each original summary covers a single topic and joins to its source by publisher ID. Quotes belong to the linked sources. Dates indicate publication, update or revision status as labeled. The Howard reference is the SSRN abstract. No Figshare license is assumed.
 
-# Retrieval-Augmented Generation
+On first use each process builds a content-versioned, in-memory Chroma collection. Each concept is one binary vector dimension. Inner product finds overlapping tags. The retriever covers observed topics first, breaking ties by editorial source rank and stable passage ID. General guidance covers layout, confidence, keyword matching and fields. Only the passages cited by checks enter the generation prompt. The FAQ is available for definition queries. This controlled vocabulary requires an explicit tag when adding a check.
 
-The ATS knowledge base is indexed inside ChromaDB.
-
-Pipeline:
-
-```
-ATS Documents
-      │
-Chunking
-      │
-Embedding
-      │
-Vector Database
-      │
-Semantic Search
-      │
-Relevant Chunks
-      │
-ATS Agent
-```
-
-Benefits:
-
-- grounded responses
-- easier knowledge updates
-- reduced hallucinations
+Gemini receives observations and cited guidance, with one response key per check. It cannot assign points. With no findings the ATS agent skips generation. The prior Markdown files in `knowledge_base/ats` and binary database in `data/` are historical artifacts and never enter the index. Restart after editing the JSON files. Run `python -m rag.build_db` to validate and build a temporary index, and `python -m unittest test_ats` for extraction and retrieval regressions.
 
 ---
 
