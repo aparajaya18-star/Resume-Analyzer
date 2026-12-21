@@ -105,24 +105,36 @@ class RenderingTests(unittest.TestCase):
 
     @patch("agents.resume_rewrite.rewrite_agent")
     @patch("streamlit.file_uploader")
-    def test_compare_original_and_return(self, upload, agent):
+    @patch("orchestrator.run_pipeline")
+    def test_compare_original_and_return(self, pipeline, upload, agent):
         with pymupdf.open() as original:
             for name in ("First page", "Second page"):
                 original.new_page().insert_text((50, 50), name)
-            upload.return_value = BytesIO(original.tobytes())
+            pdf = original.tobytes()
+            upload.return_value = BytesIO(pdf)
+            upload.return_value.name = "original.pdf"
+            upload.return_value.type = "application/pdf"
+            upload.return_value.size = len(pdf)
         app = AppTest.from_file("app.py", default_timeout=15)
         info = dict(INFO, additional_tips=[dict(priority="High", tip="Check dates")],
                     overview=dict(INFO["overview"], major_changes=["Clarified scope"]))
-        app.session_state["context"] = dict(parsed={"identified_skills": []}, analysis={"experience_level": 6},
-                                            skills={"skill_score": 7}, ats={"ats_score": 8}, rewrite=info)
+        pipeline.return_value = dict(parsed={"identified_skills": []}, analysis={"experience_level": 6},
+                                     skills={"skill_score": 7}, ats={"ats_score": 8}, rewrite=info, errors={})
         app.run()
+        app.button[0].click().run()
+        self.assertEqual(app.session_state["original_pdf"], pdf)
+        upload.return_value.close()
+        upload.return_value = None
         app.selectbox[0].select("Academic Record").run()
         next(b for b in app.button if b.label == "Compare with original").click().run()
         self.assertFalse(app.exception)
-        self.assertEqual(len(app.get("image")), 2)
+        pages = [h.proto.body for h in app.get("html") if "data:image/png;base64," in h.proto.body]
+        self.assertEqual(len(pages), 2)
+        self.assertIn("Page 1 of 2", pages[0])
+        self.assertIn("Page 2 of 2", pages[1])
         next(b for b in app.button if b.label == "Back to rewrite").click().run()
         self.assertFalse(app.exception)
-        self.assertFalse(app.get("image"))
+        self.assertFalse(any("data:image/png" in h.proto.body for h in app.get("html")))
         self.assertEqual(app.selectbox[0].value, "Academic Record")
         self.assertEqual(len(app.get("download_button")), 2)
         self.assertEqual(len(app.get("iframe")), 1)

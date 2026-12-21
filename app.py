@@ -11,7 +11,7 @@ from agents.resume_rewrite import rewrite_agent
 
 
 def clear_analysis():
-    for key in ("context", "last_tool", "analysis_error", "compare_original"):
+    for key in ("context", "last_tool", "analysis_error", "compare_original", "original_pdf"):
         st.session_state.pop(key, None)
 
 
@@ -148,6 +148,8 @@ if uploaded_file and submit_button:
         st.session_state.analysis_error = f"{stage} failed. Please retry the analysis."
         st.rerun()
 
+    # Keep the PDF out of the agent context and independent of uploader reruns.
+    st.session_state.original_pdf = uploaded_file.getvalue()
     if st.session_state.context["errors"]:
         update_progress("Analysis finished with missing sections", "complete")
     else:
@@ -358,7 +360,7 @@ if "context" in st.session_state:
             st.header("Rewritten Resume")
 
             try:
-                show_resume(resume_info, uploaded_file)
+                show_resume(resume_info, st.session_state.get("original_pdf"))
             except Exception as exc:
                 logging.warning("Resume preview failed (%s)", type(exc).__name__)
                 st.warning("Unable to display this rewrite. Please regenerate it.")

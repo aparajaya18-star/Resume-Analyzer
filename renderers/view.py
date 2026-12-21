@@ -1,4 +1,5 @@
 import logging
+from base64 import b64encode
 from html import escape
 
 import pymupdf
@@ -18,22 +19,26 @@ def toggle_original():
 
 
 @st.fragment
-def compare_preview(html, uploaded_file):
-    original = uploaded_file is not None and st.session_state.get("compare_original", False)
+def compare_preview(html, original_pdf):
+    original = original_pdf is not None and st.session_state.get("compare_original", False)
     label, action = st.columns([2, 1], vertical_alignment="center")
     label.caption("ORIGINAL UPLOAD" if original else "REWRITTEN RESUME")
     action.button("Back to rewrite" if original else "Compare with original",
                   icon=":material/compare_arrows:", on_click=toggle_original,
-                  disabled=uploaded_file is None, width="stretch")
+                  disabled=original_pdf is None, width="stretch")
     if original:
         try:
-            with pymupdf.open(stream=uploaded_file.getvalue(), filetype="pdf") as doc:
+            with pymupdf.open(stream=original_pdf, filetype="pdf") as doc:
                 with st.container(height=820):
                     for page in doc:
                         scale = min(2, 1600 / max(page.rect.width, page.rect.height))
                         image = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale))
-                        st.image(image.tobytes("png"), width="stretch",
-                                 caption=f"Page {page.number + 1} of {len(doc)}")
+                        # Embed the rasterized page so the browser needs no separate media URL.
+                        data = b64encode(image.tobytes("png")).decode("ascii")
+                        title = f"Page {page.number + 1} of {len(doc)}"
+                        st.html(f'<img alt="{title}" style="display:block;width:100%;height:auto" '
+                                f'src="data:image/png;base64,{data}">')
+                        st.caption(title)
             return
         except Exception as exc:
             logging.warning("Original preview failed (%s)", type(exc).__name__)
@@ -118,9 +123,14 @@ def overview_and_tips(info):
                     f'<p>{escape(tip["tip"])}</p></div>')
 
 
-def show_resume(info, uploaded_file=None):
+def show_resume(info, original_pdf=None):
     st.html("""
     <style>
+    .st-key-resume_template .react-aria-ComboBox > div {
+        background:var(--pink)!important; color:var(--ink); border:2px solid var(--ink);
+        box-shadow:3px 3px 0 var(--ink); border-radius:6px; font-weight:700}
+    .st-key-resume_template .react-aria-ComboBox:focus-within > div {
+        outline:3px solid var(--purple); outline-offset:3px}
     .review-copy p {margin:0 0 .55rem; overflow-wrap:anywhere}
     .review-summary,.review-item {border:2px solid var(--ink); border-radius:6px;
         padding:1rem; background:white; box-shadow:3px 3px 0 var(--ink); overflow-wrap:anywhere}
@@ -137,7 +147,7 @@ def show_resume(info, uploaded_file=None):
     .review-diff b {font:700 .8rem 'Space Mono',monospace}
     </style>
     """)
-    choice = st.selectbox("Resume template", list(STYLES))
+    choice = st.selectbox("Resume template", list(STYLES), key="resume_template")
     style = STYLES[choice]
     st.caption(style.reference)
     model = layout(info["rewritten_resume"], style)
@@ -158,7 +168,7 @@ def show_resume(info, uploaded_file=None):
 
     paper, review, notes = st.tabs(["Preview", "Sections & feedback", "Overview & tips"])
     with paper:
-        compare_preview(html, uploaded_file)
+        compare_preview(html, original_pdf)
     with review:
         feedback(info, model)
     with notes:
