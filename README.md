@@ -1,8 +1,6 @@
 # AI Resume Analyzer
 
-An AI-powered resume analysis application that uses **agentic workflows**, **Retrieval-Augmented Generation (RAG)**, **LLMs**, and **web search** to provide personalized resume feedback and portfolio recommendations.
-
-The application analyzes a resume PDF, evaluates its strengths and weaknesses, identifies skill gaps, reviews ATS compatibility using a dedicated knowledge base, and recommends portfolio projects tailored to the candidate's background.
+Upload a PDF resume to get feedback on its content, formatting and compatibility with applicant tracking systems (ATS). The app also identifies skill gaps, recommends portfolio projects and generates a rewritten resume you can download as a PDF or Word document.
 
 ## Live Demo
 
@@ -23,62 +21,26 @@ The application analyzes a resume PDF, evaluates its strengths and weaknesses, i
 ## Features
 
 ### Resume Parsing
-- Extracts structured information from uploaded resumes
-- Identifies:
-  - Candidate profile
-  - Education
-  - Work experience
-  - Skills
-  - Projects
-  - Certifications
-  - Achievements
-  - Professional links
+
+PyMuPDF extracts text from the uploaded PDF. The parsing agent organizes the candidate’s profile, education, work experience, skills, projects, certifications, achievements and professional links.
 
 ### Resume Analysis
-Provides recruiter-style feedback including:
-- Executive summary
-- Resume strengths
-- Resume weaknesses
-- Experience score
-- Missing resume sections
-- Formatting suggestions
+
+The analysis agent summarizes the resume, scores the candidate’s experience and highlights strengths, weaknesses, missing sections and formatting issues.
 
 ### Skill Gap Analysis
-Evaluates the candidate's technical profile and provides:
-- Skill score
-- Resume skill gaps
-- Personalized learning recommendations
-- Prioritized technologies to learn
+
+The skill gap agent scores the candidate’s technical skills, identifies gaps and recommends what to learn next based on their experience and field.
 
 ### ATS Analysis (RAG)
-Uses Retrieval-Augmented Generation with a curated ATS knowledge base to evaluate:
-- ATS compatibility score
-- Formatting issues
-- Missing sections
-- Keyword coverage
-- Actionable ATS improvements
 
-### Portfolio Project Recommendation
-Uses a multi-step agent workflow to:
-- Generate intelligent search queries
-- Search the web for high-quality project ideas
-- Filter duplicate and low-quality resources
-- Recommend portfolio projects tailored to the candidate
+The ATS agent retrieves guidance from a curated knowledge base to estimate ATS compatibility. It flags formatting issues, missing sections and gaps in keyword coverage, then suggests improvements.
 
-### Error handling and recovery
+### Portfolio Project Recommendations
 
-The app retries temporary API failures with increasing delays. Generation requests use `gemini-3.1-flash-lite` by default. After a rate limit (HTTP 429) or server error, the next attempt uses `gemini-3.5-flash-lite` within the same retry budget.
+The project agent uses skill gaps to guide a Tavily search. It filters duplicate resources and recommends projects that build on the candidate’s experience.
 
-| Stage | Extra attempts per request | If the stage fails |
-| --- | --- | --- |
-| Information extraction | 5 | Retry analysis with the same upload |
-| Resume analysis | 4 | Retry analysis with the same upload |
-| Skill gap or ATS analysis | 3 for generation, 2 for embeddings | Keep the successful results and identify the missing section |
-| Project recommendations or resume rewrite | 2 | Show a message and let the user retry that tool |
-
-Both additional tools require all four analysis stages to succeed. If a section is missing, select **Analyze Resume** to run the analysis again.
-
-### Resume rewrite and downloads
+### Resume Rewrite
 
 Choose a single-column layout and preview the rewritten resume before downloading a searchable **PDF** or editable **DOCX**. Switching layouts reuses the same rewrite. It changes section order while preserving the order of entries within each section.
 
@@ -95,19 +57,32 @@ Choose a single-column layout and preview the rewritten resume before downloadin
 ## Architecture Overview
 
 ```
-PDF → Information extraction → Resume analysis
-                                      │
-                       ┌──────────────┴──────────────┐
-                  Skill gap                     ATS (RAG)
-                       └──────────────┬──────────────┘
-                            Both results available
-                                      │
-                 ┌────────────────────┴─────────────────┐
-         Portfolio projects                      Resume rewrite
-       Tavily search + selection              Preview · PDF · DOCX
+                    PDF Upload
+                        │
+                PyMuPDF Extraction
+                        │
+            ① Information Extraction
+                        │
+                ② Resume Analysis
+                        │
+            ┌───────────┴───────────┐
+            ▼                       ▼
+       ③ Skill Gap           ④ ATS Analysis
+            │                       │
+            │                 ChromaDB + RAG
+            └───────────┬───────────┘
+                        ▼
+                Results Dashboard
+                        │
+            ┌───────────┴───────────┐
+            ▼                       ▼
+       ⑤ Project                ⑥ Resume
+      Recommendations             Rewrite
+            │                       │
+       Tavily Search          Preview and export
 ```
 
-A more detailed explanation is available in **ARCHITECTURE.md**.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
 ---
 
@@ -120,7 +95,8 @@ A more detailed explanation is available in **ARCHITECTURE.md**.
 - Python
 
 **LLM**
-- Google Gemini 3.1 Flash Lite with Gemini 3.5 Flash Lite fallback
+- Google Gemini 3.1 Flash Lite (Primary)
+- Google Gemini 3.5 Flash Lite (Fallback)
 
 **RAG**
 - ChromaDB
@@ -142,8 +118,8 @@ A more detailed explanation is available in **ARCHITECTURE.md**.
 Clone the repository
 
 ```bash
-git clone https://github.com/aparajaya18-star/Resume-Reviewer
-cd Resume-Reviewer
+git clone https://github.com/aparajaya18-star/Resume-Analyzer
+cd Resume-Analyzer
 ```
 
 Install dependencies
@@ -159,10 +135,6 @@ GEMINI_API_KEY=your_key
 TAVILY_API_KEY=your_key
 ```
 
-Gemini is required for analysis. Tavily is only needed for project recommendations. Optionally override the generation models with `GEMINI_MODEL` and `GEMINI_FALLBACK_MODEL`.
-
-Jinja2 produces the preview. WeasyPrint renders PDFs when its [native dependencies](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#installation) are available. Otherwise PyMuPDF renders the same HTML. Word exports use python-docx. Fonts and page breaks can vary across formats.
-
 Run the offline tests with `python -m unittest discover`.
 
 Run the application
@@ -176,7 +148,7 @@ streamlit run app.py
 ## Project Structure
 
 ```
-resume-reviewer/
+Resume-Analyzer/
 │
 ├── agents/
 │   ├── information_extraction.py
@@ -212,6 +184,21 @@ resume-reviewer/
 
 ---
 
+## Error Handling and Recovery
+
+The app retries temporary API failures with increasing delays. Generation requests use `gemini-3.1-flash-lite` by default. After a rate limit (HTTP 429) or server error, the next attempt uses `gemini-3.5-flash-lite` within the same retry budget.
+
+| Stage | Extra attempts per request | If the stage fails |
+| --- | --- | --- |
+| Information extraction | 5 | Retry analysis with the same upload |
+| Resume analysis | 4 | Retry analysis with the same upload |
+| Skill gap or ATS analysis | 3 for generation, 2 for embeddings | Keep the successful results and identify the missing section |
+| Project recommendations or resume rewrite | 2 | Show a message and let the user retry that tool |
+
+Both additional tools require all four analysis stages to succeed. If a section is missing, select **Analyze Resume** to run the analysis again.
+
+---
+
 ## License
 
-This project was developed as the final capstone project for the TDA Gen AI and Agentic AI Bootcamp.
+This application was initially developed as the capstone project for the TDA Gen AI and Agentic AI Bootcamp. I continued to expand it as a personal project after the bootcamp.
