@@ -1,3 +1,4 @@
+from schemas.resume import SECTION
 from utils.agent_call import call_gemini, TEMPERATURES
 from utils.builder import build_context
 from utils.timer import timed_step
@@ -5,7 +6,7 @@ from utils.timer import timed_step
 PROMPT = """
 ROLE
 
-You are an expert technical resume writer and ATS optimization specialist.
+You are an professional resume writer for technical, academic and business roles and ATS optimization specialist.
 
 OBJECTIVE
 
@@ -70,80 +71,14 @@ Before returning your answer verify:
 
 Formatting requirements:
 
-The rewritten_resume.sections array should use these formats.
-
-paragraphs:
-content = [
-    "Paragraph 1",
-    "Paragraph 2"
-]
-
-bullets:
-content = [
-    "Bullet 1",
-    "Bullet 2"
-]
-
-education:
-content = [
-    {
-        "institution": "...",
-        "degree": "...",
-        "duration": "...",
-        "details": [
-            "...",
-            "..."
-        ]
-    }
-]
-
-experience:
-content = [
-    {
-        "role": "...",
-        "company": "...",
-        "duration": "...",
-        "bullets": [
-            "...",
-            "...",
-            "..."
-        ]
-    }
-]
-
-projects:
-content = [
-    {
-        "name": "...",
-        "tech_stack": [
-            "Python",
-            "Flask",
-            "Streamlit"
-        ],
-        "bullets": [
-            "...",
-            "..."
-        ]
-    }
-]
-
-skills:
-content = [
-    {
-        "category": "Languages",
-        "items": [
-            "Python",
-            "C++"
-        ]
-    },
-    {
-        "category": "Frameworks",
-        "items": [
-            "Flask",
-            "Streamlit"
-        ]
-    }
-]
+Use the most specific section_type in the schema for each section.
+Use experience for research positions as well as employment, keeping original titles.
+Keep publication citations intact. Use generic for unmatched sections such as
+volunteering, honors or languages. Preserve all details in heading, description
+and bullets. Use empty strings or arrays for unavailable fields. Never invent
+links. Use plain text without Markdown, HTML or leading bullet glyphs.
+Use the exact section title in changes.section, or Header or Professional Summary.
+Keep any recommendation or feedback out of rewritten_resume.
 
 resume_quality must be a short label containing 1–3 words.
 
@@ -217,34 +152,8 @@ RESPONSE_SCHEMA = {
 
                 "sections": {
                     "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-
-                            "title": {
-                                "type": "string"
-                            },
-
-                            "section_type": {
-                                "type": "string",
-                                "enum": [
-                                    "bullets",
-                                    "paragraphs",
-                                    "education",
-                                    "experience",
-                                    "projects",
-                                    "skills"
-                                ]
-                            },
-
-                            "content": {"type": "array"}
-                        },
-                        "required": [
-                            "title",
-                            "section_type",
-                            "content"
-                        ]
-                    }
+                    "minItems": 1,
+                    "items": SECTION
                 }
             },
             "required": [
@@ -327,4 +236,4 @@ RESPONSE_SCHEMA = {
 
 def rewrite_agent(context):
     rewrite_context = build_context("rewrite", context)
-    return timed_step("Rewriting Resume", call_gemini, rewrite_context, PROMPT, RESPONSE_SCHEMA, temp=TEMPERATURES['rewrite']) 
+    return timed_step("Rewriting Resume", call_gemini, rewrite_context, PROMPT, RESPONSE_SCHEMA, temp=TEMPERATURES['rewrite'])

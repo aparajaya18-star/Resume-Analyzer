@@ -126,4 +126,4 @@ RESPONSE_SCHEMA = {
 }
 
 def skill_gap_agent(context):
-    return call_gemini(context, PROMPT, RESPONSE_SCHEMA, temp=TEMPERATURES['skills'])
+    return call_gemini(context, PROMPT, RESPONSE_SCHEMA, temp=TEMPERATURES['skills'], retries=3)

@@ -246,6 +246,8 @@ def project_recommendation_agent(context):
 
     # Filter out duplicate results
     filtered_search = filter_search(raw_search)
+    if not filtered_search:
+        raise RuntimeError("No usable project resources")
 
     # Extract project information from search results
     MAX_CONTEXT_RESULTS = 15

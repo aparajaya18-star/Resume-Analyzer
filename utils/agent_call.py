@@ -6,22 +6,33 @@ from google import genai
 from tavily import TavilyClient
 from urllib.parse import urlparse
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
+from functools import lru_cache, partial
 import streamlit as st
+
+import logging
+from jsonschema import validate
+from utils.retry import retry_api
 
 load_dotenv()
 
-# -----Gemini API Key Configuration----
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
-if not GEMINI_API_KEY:
-    raise ValueError("Gemini API Key not provided. Please provide GEMINI_API_KEY as an environment variable")
-gemini_client = genai.Client(api_key=GEMINI_API_KEY)
 
-# -----Tavily API Key Configuration----
-TAVILY_API_KEY = os.environ.get("TAVILY_API_KEY")
-if not TAVILY_API_KEY:
-    raise ValueError("Tavily API Key not provided. Please provide TAVILY_API_KEY as an environment variable")
-tavily_client = TavilyClient(api_key=TAVILY_API_KEY)
+@lru_cache(maxsize=1)
+def get_gemini_client():
+    key = os.getenv("GEMINI_API_KEY")
+    if not key:
+        raise RuntimeError("Gemini is not configured")
+    return genai.Client(api_key=key, http_options=types.HttpOptions(
+        timeout=45000, retry_options=types.HttpRetryOptions(attempts=1)
+    ))
+
+
+@lru_cache(maxsize=1)
+def get_tavily_client():
+    key = os.getenv("TAVILY_API_KEY")
+    if not key:
+        raise RuntimeError("Tavily is not configured")
+    return TavilyClient(api_key=key)
+
 
 TEMPERATURES = {
     "parser": 0.1,
@@ -34,24 +45,39 @@ TEMPERATURES = {
 }
 
 # ---- Call Gemini api ----
-def call_gemini(context, PROMPT, RESPONSE_SCHEMA, temp=0.3):
-    response = gemini_client.models.generate_content(
-            model="gemini-3.1-flash-lite",
-            contents=json.dumps(context, indent=2),
-            config=types.GenerateContentConfig(
-                system_instruction=PROMPT,
-                response_mime_type="application/json",
-                response_json_schema=RESPONSE_SCHEMA,
-                temperature=temp
-            )
+def call_gemini(context, PROMPT, RESPONSE_SCHEMA, temp=0.3, *, retries=2):
+    client = get_gemini_client()
+    primary = os.getenv("GEMINI_MODEL") or "gemini-3.1-flash-lite"
+    alternate = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
+    config = types.GenerateContentConfig(
+        system_instruction=PROMPT,
+        response_mime_type="application/json",
+        response_json_schema=RESPONSE_SCHEMA,
+        temperature=temp,
+    )
+
+    def generate(model):
+        response = client.models.generate_content(
+            model=model, contents=json.dumps(context), config=config
         )
-    return json.loads(response.text)
+        result = json.loads(response.text or "")
+        validate(result, RESPONSE_SCHEMA)
+        if not result or ("rewritten_resume" in result and not result["rewritten_resume"]):
+            raise ValueError("Empty agent response")
+        return result
+
+    fallback = partial(generate, alternate) if alternate and alternate != primary else None
+    return retry_api(partial(generate, primary), retries=retries, fallback=fallback)
+
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def fetch_search_results(query, n_results=5):
-    local_results = []
-    try:
-        response = tavily_client.search(
+    client = get_tavily_client()
+
+    def search():
+        local_results = []
+        response = client.search(
+                timeout=15,
                 query=query,
                 max_results=n_results,  
                 topic="general",
@@ -72,17 +98,19 @@ def fetch_search_results(query, n_results=5):
                                     "domain": urlparse(result["url"]).netloc }
                                 )
         return local_results
-    except Exception as e:
-        print(f"Search failed for '{query}': {e}")
-        return []
-    
+
+    return retry_api(search, retries=2)
+
 
 def search_web(queries, n_results=5):
-    worker = partial(fetch_search_results, n_results=n_results)
+    def search_one(query):
+        try:
+            return fetch_search_results(query, n_results=n_results)
+        except Exception as exc:
+            logging.warning("Project search failed (%s)", type(exc).__name__)
+            return []
 
+    if not queries:
+        raise ValueError("No project queries")
     with ThreadPoolExecutor(max_workers=min(5, len(queries))) as executor:
-        return [
-            result
-            for query_results in executor.map(worker, queries)
-            for result in query_results
-        ]
+        return [item for results in executor.map(search_one, queries) for item in results]

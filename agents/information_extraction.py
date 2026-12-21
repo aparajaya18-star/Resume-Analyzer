@@ -213,4 +213,4 @@ RESPONSE_SCHEMA = {
 }
 
 def extract_information(text):
-    return call_gemini(text, PROMPT, RESPONSE_SCHEMA, temp=TEMPERATURES['parser'])
+    return call_gemini(text, PROMPT, RESPONSE_SCHEMA, temp=TEMPERATURES['parser'], retries=5)

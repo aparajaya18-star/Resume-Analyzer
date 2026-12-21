@@ -1,8 +1,8 @@
 from utils.builder import build_context, build_query
 from utils.agent_call import call_gemini, TEMPERATURES
-from rag.database import retrieve, get_db
 
-ats_database = get_db("ats")
+
+
 
 PROMPT = """
 You are an ATS (Applicant Tracking System) resume review agent.
@@ -80,6 +80,9 @@ RESPONSE_SCHEMA = {
 
 def ats_rag_agent(context):
 
+    from rag.database import retrieve, get_db
+
+    ats_database = get_db("ats")
     query = build_query("ats", context)
     results = retrieve(query, ats_database)
 
@@ -94,8 +97,11 @@ def ats_rag_agent(context):
             }
         )
 
+    if not retrieved_info:
+        raise RuntimeError("ATS knowledge unavailable")
+
     resume_context = build_context("ats", context, retrieved_info)
-    response = call_gemini(resume_context, PROMPT, RESPONSE_SCHEMA, temp=TEMPERATURES['ats'])
+    response = call_gemini(resume_context, PROMPT, RESPONSE_SCHEMA, temp=TEMPERATURES['ats'], retries=3)
 
     return {"retrieved_context": retrieved_info,
         **response}

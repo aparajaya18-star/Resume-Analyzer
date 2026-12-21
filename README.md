@@ -8,8 +8,6 @@ The application analyzes a resume PDF, evaluates its strengths and weaknesses, i
 
 🌐 **Streamlit App:** <https://resume-reviewer-18.streamlit.app/>
 
-🎥 Demo Video: <https://drive.google.com/drive/folders/1PEv2iaHpKeMmf3-gfLnoxBcoDRYGt8AR?usp=drive_link>
-
 ## Screenshots
 
 ### Home
@@ -67,44 +65,46 @@ Uses a multi-step agent workflow to:
 - Filter duplicate and low-quality resources
 - Recommend portfolio projects tailored to the candidate
 
-### Resume Rewrite
+### Error handling and recovery
 
-Generates an improved, ATS-friendly version of the uploaded resume while preserving all factual information.
+The app retries temporary API failures with increasing delays. Generation requests use `gemini-3.1-flash-lite` by default. After a rate limit (HTTP 429) or server error, the next attempt uses `gemini-3.5-flash-lite` within the same retry budget.
 
-- Improves wording and readability
-- Standardizes formatting
-- Enhances ATS compatibility
-- Provides a downloadable rewritten resume
-- Explains every suggested change
+| Stage | Extra attempts per request | If the stage fails |
+| --- | --- | --- |
+| Information extraction | 5 | Retry analysis with the same upload |
+| Resume analysis | 4 | Retry analysis with the same upload |
+| Skill gap or ATS analysis | 3 for generation, 2 for embeddings | Keep the successful results and identify the missing section |
+| Project recommendations or resume rewrite | 2 | Show a message and let the user retry that tool |
+
+Both additional tools require all four analysis stages to succeed. If a section is missing, select **Analyze Resume** to run the analysis again.
+
+### Resume rewrite and downloads
+
+Choose a single-column layout and preview the rewritten resume before downloading a searchable **PDF** or editable **DOCX**. Switching layouts reuses the same rewrite. It changes section order while preserving the order of entries within each section.
+
+| Layout | Emphasis | Design reference |
+| --- | --- | --- |
+| Engineering Classic | Education, experience and projects | [Jake’s Resume](https://www.overleaf.com/latex/templates/jakes-resume/syzfjbzwjncs) |
+| Academic Record | Education and publications | [Harvard PhD resume examples](https://careerservices.fas.harvard.edu/resources/resumes-cover-letters-for-phd-students/) |
+| Business Professional | Experience and qualifications | [Harvard bullet point template](https://careerservices.fas.harvard.edu/resources/bullet-point-resume-template/) |
+
+**Sections & feedback** pairs each rewritten section with the original wording and reasons for edits. **Overview & tips** summarizes recommendations. Neither appears in downloads. Review names, dates and claims before submitting a resume.
 
 ---
 
 ## Architecture Overview
 
 ```
-                Resume PDF
-                     │
-                     ▼
-     Information Extraction Agent
-                     │
-                     ▼
-       Resume Analysis Agent
-          │          │
-          │          ▼
-          │    ATS RAG Agent
-          │      │       │
-          ▼      │       ▼
- Skill Gap Agent │ Resume Rewrite
-          │      │
-          └──────┴───────────┐
-                              ▼
-              Project Recommendation
-                     Workflow
-                        │
-                Tavily Web Search
-                        │
-                        ▼
-             Project Selection Agent
+PDF → Information extraction → Resume analysis
+                                      │
+                       ┌──────────────┴──────────────┐
+                  Skill gap                     ATS (RAG)
+                       └──────────────┬──────────────┘
+                            Both results available
+                                      │
+                 ┌────────────────────┴─────────────────┐
+         Portfolio projects                      Resume rewrite
+       Tavily search + selection              Preview · PDF · DOCX
 ```
 
 A more detailed explanation is available in **ARCHITECTURE.md**.
@@ -120,7 +120,7 @@ A more detailed explanation is available in **ARCHITECTURE.md**.
 - Python
 
 **LLM**
-- Google Gemini 3.1 Flash Lite
+- Google Gemini 3.1 Flash Lite with Gemini 3.5 Flash Lite fallback
 
 **RAG**
 - ChromaDB
@@ -159,6 +159,12 @@ GEMINI_API_KEY=your_key
 TAVILY_API_KEY=your_key
 ```
 
+Gemini is required for analysis. Tavily is only needed for project recommendations. Optionally override the generation models with `GEMINI_MODEL` and `GEMINI_FALLBACK_MODEL`.
+
+Jinja2 produces the preview. WeasyPrint renders PDFs when its [native dependencies](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#installation) are available. Otherwise PyMuPDF renders the same HTML. Word exports use python-docx. Fonts and page breaks can vary across formats.
+
+Run the offline tests with `python -m unittest discover`.
+
 Run the application
 
 ```bash
@@ -176,11 +182,14 @@ resume-reviewer/
 │   ├── information_extraction.py
 │   ├── resume_analysis.py
 │   ├── skill_gap.py
-│   ├── ats.py
+│   ├── ats_agent.py
 │   ├── project_recommendation.py
 │   └── resume_rewrite.py
 │
 ├── rag/
+├── renderers/
+├── schemas/
+├── templates/
 ├── utils/
 ├── data/
 ├── app.py

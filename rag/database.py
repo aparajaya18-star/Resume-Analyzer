@@ -5,7 +5,8 @@ from chromadb import Documents, EmbeddingFunction, Embeddings
 from pathlib import Path
 import hashlib
 
-from utils.agent_call import gemini_client
+from utils.agent_call import get_gemini_client
+from utils.retry import retry_api
 
 # Function add particular folder to db
 def index_folder(folder_path, collection_name):
@@ -60,9 +61,10 @@ def split_text(raw_documents):
 class GeminiEmbeddingFunction(EmbeddingFunction):
     def __call__(self, input: Documents) -> Embeddings:
         # Use the Gemini Embeddings API to generate embeddings for the input documents
-        result = gemini_client.models.embed_content(
-            model="gemini-embedding-2",
-            contents=input,
+        client = get_gemini_client()
+        result = retry_api(
+            lambda: client.models.embed_content(model="gemini-embedding-2", contents=input),
+            retries=2,
         )  
 
         return [embedding.values for embedding in result.embeddings]

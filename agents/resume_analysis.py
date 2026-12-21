@@ -149,4 +149,4 @@ RESPONSE_SCHEMA = {
 
 # Return generated response with analysis
 def resume_analysis_agent(context):
-    return call_gemini(context, PROMPT, RESPONSE_SCHEMA, temp=TEMPERATURES['analysis'])
+    return call_gemini(context, PROMPT, RESPONSE_SCHEMA, temp=TEMPERATURES['analysis'], retries=4)
