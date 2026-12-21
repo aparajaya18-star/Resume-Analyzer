@@ -102,3 +102,31 @@ class RenderingTests(unittest.TestCase):
         self.assertEqual(len(app.get("download_button")), 1)
         self.assertTrue(any("PDF export" in w.value for w in app.warning))
         self.assertTrue(any("Specific scope" in t.value for t in app.text))
+
+    @patch("agents.resume_rewrite.rewrite_agent")
+    @patch("streamlit.file_uploader")
+    def test_compare_original_and_return(self, upload, agent):
+        with pymupdf.open() as original:
+            for name in ("First page", "Second page"):
+                original.new_page().insert_text((50, 50), name)
+            upload.return_value = BytesIO(original.tobytes())
+        app = AppTest.from_file("app.py", default_timeout=15)
+        info = dict(INFO, additional_tips=[dict(priority="High", tip="Check dates")],
+                    overview=dict(INFO["overview"], major_changes=["Clarified scope"]))
+        app.session_state["context"] = dict(parsed={"identified_skills": []}, analysis={"experience_level": 6},
+                                            skills={"skill_score": 7}, ats={"ats_score": 8}, rewrite=info)
+        app.run()
+        app.selectbox[0].select("Academic Record").run()
+        next(b for b in app.button if b.label == "Compare with original").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(len(app.get("image")), 2)
+        next(b for b in app.button if b.label == "Back to rewrite").click().run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.get("image"))
+        self.assertEqual(app.selectbox[0].value, "Academic Record")
+        self.assertEqual(len(app.get("download_button")), 2)
+        self.assertEqual(len(app.get("iframe")), 1)
+        cards = " ".join(h.proto.body for h in app.get("html"))
+        for phrase in ("Check dates", "Clarified scope", "Worked on data", "Built daily reports"):
+            self.assertIn(phrase, cards)
+        agent.assert_not_called()

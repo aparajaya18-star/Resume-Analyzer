@@ -11,7 +11,7 @@ from agents.resume_rewrite import rewrite_agent
 
 
 def clear_analysis():
-    for key in ("context", "last_tool", "analysis_error"):
+    for key in ("context", "last_tool", "analysis_error", "compare_original"):
         st.session_state.pop(key, None)
 
 
@@ -358,7 +358,7 @@ if "context" in st.session_state:
             st.header("Rewritten Resume")
 
             try:
-                show_resume(resume_info)
+                show_resume(resume_info, uploaded_file)
             except Exception as exc:
                 logging.warning("Resume preview failed (%s)", type(exc).__name__)
                 st.warning("Unable to display this rewrite. Please regenerate it.")

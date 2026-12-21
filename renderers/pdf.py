@@ -1,3 +1,5 @@
+import os
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -12,6 +14,9 @@ template = Environment(
 
 @lru_cache(maxsize=1)
 def weasy_engine():
+    # Apple Silicon Homebrew libraries are outside the default macOS search path.
+    if sys.platform == "darwin" and Path("/opt/homebrew/lib/libpango-1.0.dylib").exists():
+        os.environ.setdefault("DYLD_FALLBACK_LIBRARY_PATH", "/opt/homebrew/lib:/usr/local/lib:/usr/lib")
     try:
         from weasyprint import HTML
         return HTML
